@@ -4,18 +4,17 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use futures_util::StreamExt;
-use mc_core::{CoreError, Result};
+use mc_core::{CoreError, Result, TranscodeMode, PRESETS};
 use mc_crypto::MasterKey;
-use mc_db::repos::{catalog, libraries, media_files, tag_edits, uploads};
+use mc_db::repos::{catalog, libraries, media_files, renditions, tag_edits, uploads};
 use mc_db::PgPool;
-use mc_jobs::JobRecord;
 use mc_media::{write_tags_to_bytes, write_tags_to_path, MediaMetadata, MediaParser, TagChanges};
+use mc_queue::{Job, Queue};
 use mc_runtime::StorageRegistry;
 use mc_scanner::{ScanMode, Scanner};
 use mc_storage::{Key, Storage};
 use notify::event::ModifyKind;
 use notify::{EventKind, RecursiveMode, Watcher};
-use serde::Deserialize;
 use tokio::sync::{mpsc, RwLock};
 use tracing::{error, info, warn};
 use uuid::Uuid;
@@ -24,6 +23,7 @@ use crate::config::Config;
 
 pub struct WorkerState {
     pub pool: PgPool,
+    pub queue: Queue,
     pub scanner: Arc<Scanner>,
     pub parser: Arc<dyn MediaParser>,
     pub registry: Arc<RwLock<StorageRegistry>>,
@@ -204,51 +204,57 @@ pub async fn scan_paths(state: &WorkerState, paths: Vec<PathBuf>) {
             }
         }
     }
+
+    plan_renditions(state).await;
 }
 
-pub async fn process_jobs(state: &WorkerState) {
-    for _ in 0..5 {
-        let job = match mc_jobs::claim_one(
-            &state.pool,
-            &state.config.worker_id,
-            &["import", "writeback", "scan"],
-        )
-        .await
-        {
-            Ok(Some(job)) => job,
-            Ok(None) => break,
-            Err(error) => {
-                error!(%error, "failed to claim job");
-                break;
-            }
-        };
-
-        let result = match job.kind.as_str() {
-            "import" => process_import(state, &job).await,
-            "writeback" => process_writeback(state, &job).await,
-            "scan" => {
-                reload_and_scan(state).await;
-                Ok(())
-            }
-            other => Err(CoreError::Validation(format!(
-                "unsupported job kind: {other}"
-            ))),
-        };
-
-        match result {
-            Ok(()) => {
-                if let Err(error) = mc_jobs::complete(&state.pool, job.id).await {
-                    error!(%error, "failed to complete job");
-                }
-            }
-            Err(error) => {
-                warn!(job = %job.id, %error, "job failed");
-                if let Err(fail_error) = mc_jobs::fail(&state.pool, &job, &error.to_string()).await
-                {
-                    error!(%fail_error, "failed to mark job failed");
-                }
-            }
+pub async fn process_job(state: &WorkerState, job: Job) -> Result<()> {
+    match job {
+        Job::Scan => {
+            reload_and_scan(state).await;
+            Ok(())
         }
+        Job::Import {
+            upload_id,
+            library_id,
+            source_key,
+        } => process_import(state, upload_id, library_id, source_key).await,
+        Job::Writeback { tag_edit_id } => process_writeback(state, tag_edit_id).await,
+        Job::Transcode { .. } => Err(CoreError::Validation(
+            "transcode jobs are handled by the transcoder".to_owned(),
+        )),
+    }
+}
+
+pub async fn plan_renditions(state: &WorkerState) {
+    if state.config.transcode_mode != TranscodeMode::OnUpload {
+        return;
+    }
+
+    let presets = PRESETS
+        .iter()
+        .map(|preset| preset.id.to_owned())
+        .collect::<Vec<_>>();
+    let planned = match renditions::plan_all(&state.pool, &presets).await {
+        Ok(planned) => planned,
+        Err(error) => {
+            warn!(%error, "failed to plan renditions");
+            return;
+        }
+    };
+
+    for item in &planned {
+        if let Err(error) = state
+            .queue
+            .publish_transcode(item.track_id, &item.preset, &item.source_etag)
+            .await
+        {
+            warn!(%error, track = %item.track_id, "failed to queue transcode");
+        }
+    }
+
+    if !planned.is_empty() {
+        info!(count = planned.len(), "queued renditions");
     }
 }
 
@@ -285,35 +291,32 @@ pub async fn reload_and_scan(state: &WorkerState) {
             }
         }
     }
+
+    plan_renditions(state).await;
 }
 
-#[derive(Debug, Deserialize)]
-struct ImportPayload {
+async fn process_import(
+    state: &WorkerState,
     upload_id: Option<Uuid>,
     library_id: Uuid,
     source_key: String,
-}
-
-async fn process_import(state: &WorkerState, job: &JobRecord) -> Result<()> {
-    let payload: ImportPayload = serde_json::from_value(job.payload.clone())
-        .map_err(|error| CoreError::Validation(format!("invalid import payload: {error}")))?;
-
-    let library = libraries::get(&state.pool, payload.library_id)
+) -> Result<()> {
+    let library = libraries::get(&state.pool, library_id)
         .await?
-        .ok_or_else(|| CoreError::not_found("library", payload.library_id))?;
+        .ok_or_else(|| CoreError::not_found("library", library_id))?;
     let registry = StorageRegistry::load(&state.pool, state.master_key.as_ref()).await?;
     *state.registry.write().await = registry.clone();
     let storage = registry
         .storage_for_library(library.id)
         .ok_or_else(|| CoreError::Unavailable("library storage is unavailable".to_owned()))?;
 
-    let source_key = Key::new(payload.source_key)?;
+    let source_key = Key::new(source_key)?;
     let data = storage.read(&source_key).await?;
     let metadata = state.parser.parse(&data)?;
     let target_key = build_target_key(&state.config.import_path_template, &source_key, &metadata)?;
 
     if target_key != source_key {
-        let target_key = unique_key(&storage, target_key, job.id).await?;
+        let target_key = unique_key(&storage, target_key, Uuid::now_v7()).await?;
         storage.rename(&source_key, &target_key).await?;
         info!(from = %source_key, to = %target_key, "imported file");
 
@@ -331,8 +334,9 @@ async fn process_import(state: &WorkerState, job: &JobRecord) -> Result<()> {
     {
         warn!(library = %library.name, %error, "scan after import failed");
     }
+    plan_renditions(state).await;
 
-    if let Some(upload_id) = payload.upload_id {
+    if let Some(upload_id) = upload_id {
         if let Err(error) = uploads::finish(&state.pool, upload_id, "imported", None).await {
             warn!(%error, "failed to mark upload imported");
         }
@@ -509,17 +513,10 @@ mod tests {
     }
 }
 
-#[derive(Debug, Deserialize)]
-struct WritebackPayload {
-    tag_edit_id: Uuid,
-}
-
-async fn process_writeback(state: &WorkerState, job: &JobRecord) -> Result<()> {
-    let payload: WritebackPayload = serde_json::from_value(job.payload.clone())
-        .map_err(|error| CoreError::Validation(format!("invalid writeback payload: {error}")))?;
-    let edit = tag_edits::get(&state.pool, payload.tag_edit_id)
+async fn process_writeback(state: &WorkerState, tag_edit_id: Uuid) -> Result<()> {
+    let edit = tag_edits::get(&state.pool, tag_edit_id)
         .await?
-        .ok_or_else(|| CoreError::not_found("tag edit", payload.tag_edit_id))?;
+        .ok_or_else(|| CoreError::not_found("tag edit", tag_edit_id))?;
 
     if edit.status == "done" {
         return Ok(());
@@ -604,6 +601,7 @@ async fn apply_writeback(
             .scan_library(&library, storage, ScanMode::Full)
             .await?;
     }
+    plan_renditions(state).await;
 
     Ok(())
 }

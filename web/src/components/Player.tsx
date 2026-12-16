@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { useQuery } from "@tanstack/react-query";
 import {
   Heart,
   ListMusic,
@@ -29,8 +28,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { canLibrary, P } from "@/permissions";
 import { usePlayer } from "@/player";
-import { qualityOptions, usePlayerUi } from "@/playerUi";
-import { invalidateLibraryData, qk, useStarred, useToggleStar } from "@/queries";
+import { qualityLabel, qualityOptions, usePlayerUi } from "@/playerUi";
+import { invalidateLibraryData, useStarred, useToggleStar } from "@/queries";
 import { useToast } from "@/toast";
 import { canSetVolume } from "@/lib/device";
 import { cn } from "@/lib/utils";
@@ -74,13 +73,9 @@ export function Player() {
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
   const quality = usePlayerUi((state) => state.quality);
   const setQuality = usePlayerUi((state) => state.setQuality);
-  const subsonicQuery = useQuery({
-    queryKey: qk.subsonic,
-    queryFn: api.subsonicCredentials,
-    enabled: quality !== "original",
-    staleTime: Infinity,
-  });
-  const subsonic = quality !== "original" ? (subsonicQuery.data ?? null) : null;
+  const served = usePlayerUi((state) => state.served);
+  const setServed = usePlayerUi((state) => state.setServed);
+  const nextTrackId = queue[index + 1]?.id ?? null;
   const previousTrackId = useRef<string | null>(null);
   const scrobbledRef = useRef(false);
 
@@ -106,43 +101,64 @@ export function Player() {
     if (!track) {
       audio.removeAttribute("src");
       audio.load();
+      setServed(null);
       return;
     }
-    const trackChanged = previousTrackId.current !== track.id;
-    previousTrackId.current = track.id;
+    const trackId = track.id;
+    const trackChanged = previousTrackId.current !== trackId;
+    previousTrackId.current = trackId;
     const position = trackChanged ? 0 : audio.currentTime;
     const wasPlaying = usePlayer.getState().playing;
-    if (quality !== "original" && subsonic) {
-      const params = new URLSearchParams({
-        id: track.id,
-        u: subsonic.username,
-        p: subsonic.password,
-        format: "mp3",
-        maxBitRate: quality,
-        v: "1.16.1",
-        c: "music-cloud-web",
-      });
-      audio.src = `/rest/stream?${params.toString()}`;
-    } else {
-      audio.src = api.streamUrl(track.id);
-    }
-    audio.load();
+    let cancelled = false;
     const onLoaded = () => {
       if (position > 0 && Number.isFinite(audio.duration) && audio.duration > 0) {
         audio.currentTime = Math.min(position, Math.max(0, audio.duration - 0.5));
       }
     };
-    audio.addEventListener("loadedmetadata", onLoaded, { once: true });
-    if (wasPlaying) {
-      void audio.play().catch((caught: unknown) => {
-        if (caught instanceof DOMException && caught.name === "AbortError") {
-          return;
-        }
-        setPlaying(false);
-      });
+
+    const start = (ready: boolean) => {
+      if (cancelled) {
+        return;
+      }
+      setServed(quality === "original" ? null : { trackId, quality, ready });
+      audio.src = api.streamUrl(trackId, ready ? quality : undefined);
+      audio.load();
+      audio.addEventListener("loadedmetadata", onLoaded, { once: true });
+      if (wasPlaying) {
+        void audio.play().catch((caught: unknown) => {
+          if (caught instanceof DOMException && caught.name === "AbortError") {
+            return;
+          }
+          setPlaying(false);
+        });
+      }
+    };
+
+    if (quality === "original") {
+      start(false);
+    } else {
+      void api
+        .requestRendition(trackId, quality)
+        .then((result) => result.ready)
+        .catch(() => false)
+        .then(start);
     }
-    return () => audio.removeEventListener("loadedmetadata", onLoaded);
-  }, [track?.id, quality, subsonic, setPlaying]);
+
+    return () => {
+      cancelled = true;
+      audio.removeEventListener("loadedmetadata", onLoaded);
+    };
+  }, [track?.id, quality, setPlaying, setServed]);
+
+  useEffect(() => {
+    if (quality === "original" || !nextTrackId) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void api.requestRendition(nextTrackId, quality).catch(() => undefined);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [nextTrackId, quality]);
 
   const seekRequest = usePlayer((state) => state.seekRequest);
   useEffect(() => {
@@ -462,12 +478,24 @@ export function Player() {
                 aria-label="Громкость"
               />
             </div>
+            {served && served.trackId === track?.id && !served.ready && (
+              <span
+                className="hidden whitespace-nowrap rounded-md bg-foreground/[0.06] px-2 py-1 text-[11px] text-muted-foreground xl:inline"
+                title={`${qualityLabel(served.quality)} для этого трека ещё готовится на сервере. Пока играет оригинал.`}
+              >
+                Оригинал · {qualityLabel(served.quality)} позже
+              </span>
+            )}
             <select
               value={quality}
               onChange={(event) => setQuality(event.target.value)}
               className="h-8 rounded-md border border-border bg-card px-1.5 text-xs text-muted-foreground"
               aria-label="Качество звука"
-              title="Качество звука"
+              title={
+                served && served.trackId === track?.id && !served.ready
+                  ? `Играет оригинал: ${qualityLabel(served.quality)} для этого трека появится позже`
+                  : "Качество звука"
+              }
             >
               {qualityOptions.map((option) => (
                 <option key={option.value} value={option.value}>

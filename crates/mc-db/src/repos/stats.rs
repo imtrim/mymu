@@ -12,9 +12,6 @@ pub struct AdminStats {
     pub albums: i64,
     pub artists: i64,
     pub media_bytes: i64,
-    pub jobs_pending: i64,
-    pub jobs_running: i64,
-    pub jobs_failed: i64,
 }
 
 pub async fn admin(pool: &PgPool) -> Result<AdminStats> {
@@ -26,10 +23,7 @@ pub async fn admin(pool: &PgPool) -> Result<AdminStats> {
              (SELECT count(*) FROM albums) AS albums,
              (SELECT count(*) FROM artists) AS artists,
              (SELECT COALESCE(sum(size), 0)::bigint
-              FROM media_files WHERE scan_state = 'indexed') AS media_bytes,
-             (SELECT count(*) FROM jobs WHERE status = 'pending') AS jobs_pending,
-             (SELECT count(*) FROM jobs WHERE status = 'running') AS jobs_running,
-             (SELECT count(*) FROM jobs WHERE status = 'failed') AS jobs_failed",
+              FROM media_files WHERE scan_state = 'indexed') AS media_bytes",
     )
     .fetch_one(pool)
     .await

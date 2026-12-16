@@ -1,6 +1,7 @@
 use anyhow::{bail, Context};
 use figment::providers::{Env, Serialized};
 use figment::Figment;
+use mc_core::TranscodeMode;
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_PATH_TEMPLATE: &str =
@@ -10,9 +11,10 @@ pub const DEFAULT_PATH_TEMPLATE: &str =
 pub struct Config {
     pub database_url: String,
     pub database_max_connections: u32,
+    pub nats_url: String,
     pub master_key: Option<String>,
     pub health_addr: String,
-    pub worker_id: String,
+    pub transcode_mode: TranscodeMode,
     pub scan_interval_seconds: u64,
     pub import_path_template: String,
     pub metrics: bool,
@@ -25,9 +27,10 @@ impl Default for Config {
         Self {
             database_url: String::new(),
             database_max_connections: 5,
+            nats_url: "nats://nats:4222".to_owned(),
             master_key: None,
             health_addr: "0.0.0.0:8081".to_owned(),
-            worker_id: "worker-1".to_owned(),
+            transcode_mode: TranscodeMode::default(),
             scan_interval_seconds: 300,
             import_path_template: DEFAULT_PATH_TEMPLATE.to_owned(),
             metrics: false,

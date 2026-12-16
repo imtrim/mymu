@@ -12,6 +12,7 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Json;
 use mc_authz::Permissions;
+use mc_core::Preset;
 use mc_db::repos::annotations;
 use mc_db::repos::catalog;
 use mc_db::repos::history;
@@ -815,12 +816,32 @@ pub async fn search(
     ))
 }
 
+#[derive(Debug, Deserialize)]
+pub struct StreamQuery {
+    quality: Option<String>,
+}
+
 pub async fn stream(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(id): Path<Uuid>,
+    Query(query): Query<StreamQuery>,
 ) -> Result<Response, ApiError> {
     let user = auth::authenticate(&state, &headers).await?;
+    let preset = query.quality.as_deref().and_then(Preset::find);
+    if let Some(preset) = preset {
+        if user.can(Permissions::TRANSCODE) {
+            let visible = user.visible_library_ids();
+            let track = catalog::get_track(&state.pool, id, &visible)
+                .await?
+                .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "track not found"))?;
+            if user.can_library(track.library_id, Permissions::LIBRARY_VIEW)
+                && crate::renditions::prepare(&state, id, preset).await?
+            {
+                return Ok(crate::renditions::response(id, preset));
+            }
+        }
+    }
     file_response(&state, &user, id, false, &headers).await
 }
 

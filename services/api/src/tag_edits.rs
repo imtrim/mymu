@@ -113,12 +113,12 @@ pub async fn create(
     )
     .await?;
 
-    mc_jobs::enqueue(
-        &state.pool,
-        "writeback",
-        serde_json::json!({ "tag_edit_id": edit.id }),
-    )
-    .await?;
+    state
+        .queue
+        .publish(&mc_queue::Job::Writeback {
+            tag_edit_id: edit.id,
+        })
+        .await?;
 
     Ok((StatusCode::CREATED, Json(edit)))
 }

@@ -1,509 +1,248 @@
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
+use std::time::Duration;
 
-use axum::body::{Body, Bytes};
-use axum::extract::State;
-use axum::http::{header, StatusCode};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
-use futures_util::{stream, StreamExt};
-use mc_storage::{Key, LocalStorage, Storage};
-use serde::Deserialize;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use mc_core::{CoreError, Preset, Result};
+use mc_crypto::MasterKey;
+use mc_db::repos::renditions;
+use mc_db::PgPool;
+use mc_queue::{Delivery, Job};
+use mc_runtime::StorageRegistry;
+use mc_storage::{Key, Storage};
+use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
-use tokio::sync::{mpsc, Mutex, Semaphore};
+use tokio::sync::RwLock;
 use tracing::{info, warn};
 use uuid::Uuid;
 
-const CHUNK_SIZE: usize = 64 * 1024;
+const INCOMING_DIR: &str = ".incoming";
+const READ_CHUNK: u64 = 4 * 1024 * 1024;
 
-type ChunkSender = mpsc::Sender<Result<Bytes, TranscodeError>>;
-
-#[derive(Debug, Deserialize)]
-pub struct TranscodeRequest {
-    #[serde(default)]
-    source_key: String,
-    #[serde(default)]
-    format: String,
-    #[serde(default)]
-    bitrate_kbps: u32,
-    #[serde(default)]
-    source_path: String,
-    #[serde(default)]
-    cleanup_source: bool,
+pub struct Transcoder {
+    pool: PgPool,
+    registry: RwLock<StorageRegistry>,
+    master_key: Option<MasterKey>,
+    renditions_dir: PathBuf,
+    timeout: Duration,
 }
 
-#[derive(Debug)]
-pub struct TranscodeError {
-    status: StatusCode,
-    message: String,
-}
-
-impl TranscodeError {
-    fn new(status: StatusCode, message: impl Into<String>) -> Self {
-        Self {
-            status,
-            message: message.into(),
-        }
-    }
-
-    fn bad_request(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::BAD_REQUEST, message)
-    }
-
-    fn not_found(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::NOT_FOUND, message)
-    }
-
-    fn forbidden(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::FORBIDDEN, message)
-    }
-
-    fn internal(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::INTERNAL_SERVER_ERROR, message)
-    }
-
-    fn unavailable(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::SERVICE_UNAVAILABLE, message)
-    }
-}
-
-impl std::fmt::Display for TranscodeError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for TranscodeError {}
-
-impl IntoResponse for TranscodeError {
-    fn into_response(self) -> Response {
-        (self.status, self.message).into_response()
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-struct FormatSpec {
-    extension: &'static str,
-    content_type: &'static str,
-    codec: &'static str,
-    muxer: &'static str,
-}
-
-#[derive(Clone)]
-pub struct TranscoderService {
-    storage: Arc<LocalStorage>,
-    staging_dir: PathBuf,
-    cache_dir: PathBuf,
-    cache_max_bytes: u64,
-    locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
-    limit: Arc<Semaphore>,
-}
-
-impl TranscoderService {
+impl Transcoder {
     pub fn new(
-        storage: LocalStorage,
-        staging_dir: PathBuf,
-        cache_dir: PathBuf,
-        cache_max_bytes: u64,
+        pool: PgPool,
+        registry: RwLock<StorageRegistry>,
+        master_key: Option<MasterKey>,
+        renditions_dir: PathBuf,
+        timeout: Duration,
     ) -> Self {
         Self {
-            storage: Arc::new(storage),
-            staging_dir,
-            cache_dir,
-            cache_max_bytes,
-            locks: Arc::new(Mutex::new(HashMap::new())),
-            limit: Arc::new(Semaphore::new(
-                std::thread::available_parallelism()
-                    .map(std::num::NonZeroUsize::get)
-                    .unwrap_or(2),
-            )),
+            pool,
+            registry,
+            master_key,
+            renditions_dir,
+            timeout,
         }
     }
 
     pub async fn prepare(&self) -> std::io::Result<()> {
-        tokio::fs::create_dir_all(&self.cache_dir).await?;
-        self.prune_cache().await;
+        tokio::fs::create_dir_all(&self.renditions_dir).await?;
+        let incoming = self.renditions_dir.join(INCOMING_DIR);
+        let _ = tokio::fs::remove_dir_all(&incoming).await;
+        tokio::fs::create_dir_all(&incoming).await?;
         Ok(())
     }
 
-    async fn key_lock(&self, key: &str) -> Arc<Mutex<()>> {
-        let mut locks = self.locks.lock().await;
-        locks
-            .entry(key.to_owned())
-            .or_insert_with(|| Arc::new(Mutex::new(())))
-            .clone()
-    }
-
-    async fn run_transcode(
-        &self,
-        request: TranscodeRequest,
-        tx: &ChunkSender,
-    ) -> Result<(), TranscodeError> {
-        let spec = format_spec(&request.format)
-            .ok_or_else(|| TranscodeError::bad_request("unsupported transcode format"))?;
-        let bitrate = match request.bitrate_kbps {
-            0 => 128,
-            value => value.clamp(32, 320),
+    pub async fn handle(&self, job: Job, delivery: Delivery) -> Result<()> {
+        let Job::Transcode { track_id, preset } = job else {
+            return Err(CoreError::Validation(format!(
+                "unexpected job for transcoder: {}",
+                job.kind()
+            )));
         };
-        let (source, source_key) = if request.source_path.is_empty() {
-            let key = Key::new(request.source_key.as_str())
-                .map_err(|error| TranscodeError::bad_request(error.to_string()))?;
-            let source = self
-                .storage
-                .local_path(&key)
-                .ok_or_else(|| TranscodeError::bad_request("invalid source key"))?;
-            (source, request.source_key.clone())
-        } else {
-            let staging = tokio::fs::canonicalize(&self.staging_dir)
-                .await
-                .map_err(|_| TranscodeError::unavailable("staging directory is unavailable"))?;
-            let source = tokio::fs::canonicalize(&request.source_path)
-                .await
-                .map_err(|_| TranscodeError::not_found("staged source not found"))?;
-            if !source.starts_with(&staging) {
-                return Err(TranscodeError::forbidden(
-                    "staged source is outside the staging directory",
-                ));
+
+        let started = std::time::Instant::now();
+        let result = self.transcode(track_id, &preset).await;
+        match &result {
+            Ok(()) => {
+                metrics::counter!("mc_transcoder_jobs_total", "status" => "done").increment(1);
+                metrics::histogram!("mc_transcoder_job_seconds")
+                    .record(started.elapsed().as_secs_f64());
             }
-            (source, request.source_path.clone())
-        };
-        let metadata = tokio::fs::metadata(&source)
-            .await
-            .map_err(|_| TranscodeError::not_found("source file not found"))?;
-
-        if !metadata.is_file() {
-            return Err(TranscodeError::not_found("source file not found"));
-        }
-
-        let cache_key = cache_key(&source, &source_key, spec, bitrate).await?;
-        let cache_path = self
-            .cache_dir
-            .join(format!("{cache_key}.{}", spec.extension));
-        let lock = self.key_lock(&cache_key).await;
-        let guard = lock.lock().await;
-
-        let result = if let Ok(metadata) = tokio::fs::metadata(&cache_path).await {
-            if metadata.is_file() && metadata.len() > 0 {
-                metrics::counter!("mc_transcoder_cache_hits_total").increment(1);
-                stream_file(&cache_path, tx).await
-            } else {
-                self.transcode_to_cache(&source, &cache_path, spec, bitrate, tx)
-                    .await
+            Err(error) => {
+                metrics::counter!("mc_transcoder_jobs_total", "status" => "failed").increment(1);
+                if delivery.last {
+                    if let Err(mark_error) =
+                        renditions::mark_failed(&self.pool, track_id, &preset, &error.to_string())
+                            .await
+                    {
+                        warn!(%mark_error, %track_id, "failed to mark rendition failed");
+                    }
+                }
             }
-        } else {
-            self.transcode_to_cache(&source, &cache_path, spec, bitrate, tx)
-                .await
-        };
-
-        drop(guard);
-        let mut locks = self.locks.lock().await;
-        if locks
-            .get(&cache_key)
-            .is_some_and(|existing| Arc::strong_count(existing) <= 2)
-        {
-            locks.remove(&cache_key);
         }
-        drop(locks);
-
-        if request.cleanup_source {
-            let _ = tokio::fs::remove_file(&source).await;
-        }
-
         result
     }
 
-    async fn transcode_to_cache(
-        &self,
-        source: &Path,
-        cache_path: &Path,
-        spec: FormatSpec,
-        bitrate: u32,
-        tx: &ChunkSender,
-    ) -> Result<(), TranscodeError> {
-        let temporary = self.cache_dir.join(format!(
-            ".{}.{}.tmp",
-            cache_path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .unwrap_or("transcode"),
-            Uuid::now_v7()
-        ));
-
-        let mut command = Command::new("ffmpeg");
-        command
-            .args(["-hide_banner", "-loglevel", "error", "-i"])
-            .arg(source)
-            .args(["-vn", "-c:a", spec.codec, "-b:a"])
-            .arg(format!("{bitrate}k"))
-            .args(["-f", spec.muxer, "-"])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true);
-
-        let mut child = command
-            .spawn()
-            .map_err(|error| TranscodeError::internal(format!("start ffmpeg: {error}")))?;
-        let mut stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| TranscodeError::internal("ffmpeg stdout is unavailable"))?;
-        let mut cache_file = tokio::fs::File::create(&temporary).await.ok();
-        let mut cache_ok = cache_file.is_some();
-        let mut buffer = vec![0_u8; CHUNK_SIZE];
-        let mut client_gone = false;
-        let mut sent_any = false;
-
-        loop {
-            let read = stdout
-                .read(&mut buffer)
-                .await
-                .map_err(|error| TranscodeError::internal(format!("read ffmpeg output: {error}")))?;
-
-            if read == 0 {
-                break;
-            }
-
-            sent_any = true;
-
-            if let Some(file) = &mut cache_file {
-                if let Err(error) = file.write_all(&buffer[..read]).await {
-                    warn!(%error, "failed to write transcode cache");
-                    cache_ok = false;
-                    cache_file = None;
-                }
-            }
-
-            if tx
-                .send(Ok(Bytes::copy_from_slice(&buffer[..read])))
-                .await
-                .is_err()
-            {
-                client_gone = true;
-                break;
-            }
-        }
-
-        if let Some(mut file) = cache_file {
-            let _ = file.flush().await;
-        }
-
-        if client_gone {
-            let _ = child.kill().await;
-            let _ = child.wait().await;
-            let _ = tokio::fs::remove_file(&temporary).await;
+    async fn transcode(&self, track_id: Uuid, preset_id: &str) -> Result<()> {
+        let preset = Preset::find(preset_id)
+            .ok_or_else(|| CoreError::Validation(format!("unknown preset {preset_id}")))?;
+        let Some(source) = renditions::source(&self.pool, track_id).await? else {
+            info!(%track_id, "track is gone, skipping transcode");
+            return Ok(());
+        };
+        if renditions::is_ready(&self.pool, track_id, preset.id).await? {
             return Ok(());
         }
 
-        let status = child
-            .wait()
+        let storage = self.storage(source.library_id).await?;
+        let key = Key::new(source.file_key.clone())?;
+        let directory = self.renditions_dir.join(track_id.to_string());
+        tokio::fs::create_dir_all(&directory)
             .await
-            .map_err(|error| TranscodeError::internal(format!("wait for ffmpeg: {error}")))?;
+            .map_err(|error| io_error("create rendition directory", &error))?;
+        let output = directory.join(preset.file_name());
+        let temporary = directory.join(format!(".{}.{}.tmp", preset.id, Uuid::now_v7()));
 
-        if !status.success() || !sent_any {
+        let (input, downloaded) = match storage.local_path(&key) {
+            Some(path) => (path, None),
+            None => {
+                let path = self.download(storage.as_ref(), &key).await?;
+                (path.clone(), Some(path))
+            }
+        };
+
+        let result = self.run_ffmpeg(&input, &temporary, preset).await;
+        if let Some(path) = downloaded {
+            let _ = tokio::fs::remove_file(path).await;
+        }
+        if let Err(error) = result {
             let _ = tokio::fs::remove_file(&temporary).await;
-            return Err(TranscodeError::internal("ffmpeg failed to transcode the file"));
+            return Err(error);
         }
 
-        if !cache_ok {
-            let _ = tokio::fs::remove_file(&temporary).await;
-        } else if let Err(error) = tokio::fs::rename(&temporary, cache_path).await {
-            warn!(%error, "failed to publish transcode cache file");
-            let _ = tokio::fs::remove_file(&temporary).await;
-        } else {
-            info!(cache = %cache_path.display(), "transcode cached");
-            self.prune_cache().await;
-        }
+        tokio::fs::rename(&temporary, &output)
+            .await
+            .map_err(|error| io_error("publish rendition", &error))?;
+        let size = tokio::fs::metadata(&output)
+            .await
+            .map_err(|error| io_error("stat rendition", &error))?
+            .len();
+        renditions::mark_ready(
+            &self.pool,
+            track_id,
+            preset.id,
+            &source.etag,
+            i64::try_from(size).unwrap_or(i64::MAX),
+        )
+        .await?;
 
+        info!(%track_id, preset = preset.id, size, "rendition ready");
         Ok(())
     }
 
-    async fn prune_cache(&self) {
-        let Ok(mut directory) = tokio::fs::read_dir(&self.cache_dir).await else {
+    async fn run_ffmpeg(&self, input: &Path, output: &Path, preset: Preset) -> Result<()> {
+        let mut command = Command::new("ffmpeg");
+        command
+            .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"])
+            .arg(input)
+            .args(["-vn", "-map_metadata", "0", "-c:a", preset.codec, "-b:a"])
+            .arg(format!("{}k", preset.bitrate_kbps))
+            .args(["-f", preset.muxer])
+            .arg(output)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+
+        let finished = tokio::time::timeout(self.timeout, command.output())
+            .await
+            .map_err(|_| CoreError::Internal("ffmpeg timed out".to_owned()))?
+            .map_err(|error| io_error("start ffmpeg", &error))?;
+
+        if finished.status.success() {
+            return Ok(());
+        }
+
+        let stderr = String::from_utf8_lossy(&finished.stderr);
+        let message = stderr.lines().last().unwrap_or("unknown error").trim();
+        Err(CoreError::Internal(format!("ffmpeg failed: {message}")))
+    }
+
+    async fn download(&self, storage: &dyn Storage, key: &Key) -> Result<PathBuf> {
+        let meta = storage.stat(key).await?;
+        let extension = Path::new(key.as_str())
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or("bin");
+        let path = self
+            .renditions_dir
+            .join(INCOMING_DIR)
+            .join(format!("{}.{extension}", Uuid::now_v7()));
+        let mut file = tokio::fs::File::create(&path)
+            .await
+            .map_err(|error| io_error("create source copy", &error))?;
+
+        let mut offset = 0;
+        while offset < meta.size {
+            let end = (offset + READ_CHUNK).min(meta.size);
+            let bytes = storage.read_range(key, offset..end).await?;
+            if let Err(error) = file.write_all(&bytes).await {
+                let _ = tokio::fs::remove_file(&path).await;
+                return Err(io_error("write source copy", &error));
+            }
+            offset = end;
+        }
+        file.flush()
+            .await
+            .map_err(|error| io_error("flush source copy", &error))?;
+
+        Ok(path)
+    }
+
+    async fn storage(&self, library_id: Uuid) -> Result<Arc<dyn Storage>> {
+        if let Some(storage) = self.registry.read().await.storage_for_library(library_id) {
+            return Ok(storage);
+        }
+
+        let registry = StorageRegistry::load(&self.pool, self.master_key.as_ref()).await?;
+        let storage = registry.storage_for_library(library_id);
+        *self.registry.write().await = registry;
+        storage.ok_or_else(|| CoreError::Unavailable("library storage is unavailable".to_owned()))
+    }
+
+    pub async fn remove_orphans(&self) {
+        let Ok(mut entries) = tokio::fs::read_dir(&self.renditions_dir).await else {
             return;
         };
 
-        let mut files = Vec::new();
-        let mut total = 0_u64;
-
-        while let Ok(Some(entry)) = directory.next_entry().await {
-            let path = entry.path();
+        let mut directories = Vec::new();
+        while let Ok(Some(entry)) = entries.next_entry().await {
             let name = entry.file_name();
-            let name = name.to_string_lossy();
-
-            if name.starts_with('.') {
-                continue;
+            if let Some(track_id) = name.to_str().and_then(|value| Uuid::parse_str(value).ok()) {
+                directories.push(track_id);
             }
+        }
 
-            let Ok(metadata) = entry.metadata().await else {
-                continue;
+        for chunk in directories.chunks(500) {
+            let existing = match renditions::existing_track_ids(&self.pool, chunk).await {
+                Ok(existing) => existing.into_iter().collect::<HashSet<_>>(),
+                Err(error) => {
+                    warn!(%error, "failed to check renditions for removed tracks");
+                    return;
+                }
             };
 
-            if !metadata.is_file() {
-                continue;
-            }
-
-            total = total.saturating_add(metadata.len());
-            let modified = metadata
-                .modified()
-                .ok()
-                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |duration| duration.as_millis());
-
-            files.push((modified, path, metadata.len()));
-        }
-
-        if total <= self.cache_max_bytes {
-            return;
-        }
-
-        files.sort_by_key(|(modified, _, _)| *modified);
-
-        for (_, path, size) in files {
-            if total <= self.cache_max_bytes {
-                break;
-            }
-
-            if tokio::fs::remove_file(&path).await.is_ok() {
-                total = total.saturating_sub(size);
+            for track_id in chunk.iter().filter(|id| !existing.contains(id)) {
+                let path = self.renditions_dir.join(track_id.to_string());
+                if tokio::fs::remove_dir_all(&path).await.is_ok() {
+                    info!(%track_id, "removed renditions of deleted track");
+                }
             }
         }
     }
 }
 
-pub fn router(service: TranscoderService) -> Router {
-    Router::new()
-        .route("/healthz", get(|| async { "ok" }))
-        .route("/transcode", post(transcode))
-        .with_state(service)
-}
-
-async fn transcode(
-    State(service): State<TranscoderService>,
-    Json(request): Json<TranscodeRequest>,
-) -> Result<Response, TranscodeError> {
-    let spec = format_spec(&request.format)
-        .ok_or_else(|| TranscodeError::bad_request("unsupported transcode format"))?;
-    let permit = service
-        .limit
-        .clone()
-        .acquire_owned()
-        .await
-        .map_err(|_| TranscodeError::unavailable("transcoder is shutting down"))?;
-    metrics::counter!(
-        "mc_transcoder_requests_total",
-        "format" => request.format.clone()
-    )
-    .increment(1);
-
-    let (tx, mut rx) = mpsc::channel(8);
-    tokio::spawn(async move {
-        let _permit = permit;
-        if let Err(error) = service.run_transcode(request, &tx).await {
-            let _ = tx.send(Err(error)).await;
-        }
-    });
-
-    let first = match rx.recv().await {
-        Some(Ok(chunk)) => chunk,
-        Some(Err(error)) => return Err(error),
-        None => return Err(TranscodeError::internal("transcode produced no output")),
-    };
-
-    let rest = stream::unfold(rx, |mut rx| async move {
-        rx.recv().await.map(|item| (item, rx))
-    });
-    let body = Body::from_stream(stream::iter([Ok(first)]).chain(rest));
-
-    Ok(([(header::CONTENT_TYPE, spec.content_type)], body).into_response())
-}
-
-async fn stream_file(path: &Path, tx: &ChunkSender) -> Result<(), TranscodeError> {
-    let mut file = tokio::fs::File::open(path)
-        .await
-        .map_err(|error| TranscodeError::internal(format!("open transcode cache: {error}")))?;
-    let mut buffer = vec![0_u8; CHUNK_SIZE];
-
-    loop {
-        let read = file
-            .read(&mut buffer)
-            .await
-            .map_err(|error| TranscodeError::internal(format!("read transcode cache: {error}")))?;
-
-        if read == 0 {
-            return Ok(());
-        }
-
-        if tx
-            .send(Ok(Bytes::copy_from_slice(&buffer[..read])))
-            .await
-            .is_err()
-        {
-            return Ok(());
-        }
-    }
-}
-
-async fn cache_key(
-    source: &Path,
-    source_key: &str,
-    spec: FormatSpec,
-    bitrate: u32,
-) -> Result<String, TranscodeError> {
-    let metadata = tokio::fs::metadata(source)
-        .await
-        .map_err(|_| TranscodeError::not_found("source file not found"))?;
-    let modified = metadata
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |duration| duration.as_millis());
-    let input = format!(
-        "{source_key}:{}:{modified}:{}:{bitrate}",
-        metadata.len(),
-        spec.extension
-    );
-
-    Ok(blake3::hash(input.as_bytes()).to_hex().to_string())
-}
-
-fn format_spec(format: &str) -> Option<FormatSpec> {
-    match format.to_ascii_lowercase().as_str() {
-        "" | "mp3" => Some(FormatSpec {
-            extension: "mp3",
-            content_type: "audio/mpeg",
-            codec: "libmp3lame",
-            muxer: "mp3",
-        }),
-        "opus" | "ogg" => Some(FormatSpec {
-            extension: "opus",
-            content_type: "audio/ogg",
-            codec: "libopus",
-            muxer: "ogg",
-        }),
-        "aac" | "m4a" => Some(FormatSpec {
-            extension: "aac",
-            content_type: "audio/aac",
-            codec: "aac",
-            muxer: "adts",
-        }),
-        _ => None,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::format_spec;
-
-    #[test]
-    fn maps_supported_formats() {
-        assert_eq!(format_spec("mp3").unwrap().content_type, "audio/mpeg");
-        assert_eq!(format_spec("opus").unwrap().muxer, "ogg");
-        assert_eq!(format_spec("aac").unwrap().muxer, "adts");
-        assert!(format_spec("wav").is_none());
-    }
+fn io_error(context: &str, error: &std::io::Error) -> CoreError {
+    CoreError::Internal(format!("{context}: {error}"))
 }

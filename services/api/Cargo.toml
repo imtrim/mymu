@@ -37,7 +37,7 @@ mc-authz = { workspace = true }
 mc-core = { workspace = true }
 mc-crypto = { workspace = true }
 mc-db = { workspace = true }
-mc-jobs = { workspace = true }
+mc-queue = { workspace = true }
 mc-media = { workspace = true }
 mc-runtime = { workspace = true }
 mc-scanner = { workspace = true }

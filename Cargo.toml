@@ -14,14 +14,15 @@ mc-authz = { path = "crates/mc-authz" }
 mc-core = { path = "crates/mc-core" }
 mc-crypto = { path = "crates/mc-crypto" }
 mc-db = { path = "crates/mc-db" }
-mc-jobs = { path = "crates/mc-jobs" }
 mc-media = { path = "crates/mc-media" }
+mc-queue = { path = "crates/mc-queue" }
 mc-runtime = { path = "crates/mc-runtime" }
 mc-scanner = { path = "crates/mc-scanner" }
 mc-storage = { path = "crates/mc-storage" }
 mc-telemetry = { path = "crates/mc-telemetry" }
 
 anyhow = "1"
+async-nats = "0.42"
 argon2 = "0.5"
 base64 = "0.23"
 chacha20poly1305 = "0.11"

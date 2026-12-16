@@ -1,16 +1,13 @@
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Path as FsPath, PathBuf};
+use std::path::Path as FsPath;
 
-use axum::body::Body;
 use axum::extract::{RawQuery, State};
-use axum::http::header::{
-    ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE,
-};
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
+use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::Json;
 use mc_authz::Permissions;
-use mc_core::CoreError;
+use mc_core::{CoreError, Preset};
 use mc_db::repos::annotations::{self, ItemType};
 use mc_db::repos::catalog::{
     self, AlbumSummary, ArtistSummary, TrackDetail, TrackFilters, TrackSummary,
@@ -21,8 +18,6 @@ use mc_storage::{Delivery, Key};
 use rand::seq::SliceRandom;
 use serde_json::{json, Map, Value};
 use subtle::ConstantTimeEq;
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
-use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 
 use crate::auth::AuthUser;
@@ -231,25 +226,17 @@ pub async fn search3(State(state): State<AppState>, RawQuery(raw): RawQuery) -> 
     finish(&params, search3_inner(&state, &params).await)
 }
 
-pub async fn stream(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    RawQuery(raw): RawQuery,
-) -> Response {
+pub async fn stream(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
     let params = SubsonicParams::from_raw(raw.as_deref());
-    match stream_inner(&state, &params, &headers, false).await {
+    match stream_inner(&state, &params, false).await {
         Ok(response) => response,
         Err(error) => respond(&params, error_value(error)),
     }
 }
 
-pub async fn download(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    RawQuery(raw): RawQuery,
-) -> Response {
+pub async fn download(State(state): State<AppState>, RawQuery(raw): RawQuery) -> Response {
     let params = SubsonicParams::from_raw(raw.as_deref());
-    match stream_inner(&state, &params, &headers, true).await {
+    match stream_inner(&state, &params, true).await {
         Ok(response) => response,
         Err(error) => respond(&params, error_value(error)),
     }
@@ -649,7 +636,6 @@ async fn search3_inner(state: &AppState, params: &SubsonicParams) -> Result<Valu
 async fn stream_inner(
     state: &AppState,
     params: &SubsonicParams,
-    headers: &HeaderMap,
     download: bool,
 ) -> Result<Response, SubsonicError> {
     let user = authenticate(state, params).await?;
@@ -677,82 +663,24 @@ async fn stream_inner(
         .get("maxBitRate")
         .and_then(|value| value.parse::<u32>().ok())
         .filter(|value| *value > 0);
-    let needs_transcode = requested_format.is_some()
-        || max_bitrate.is_some_and(|maximum| {
-            track
-                .bitrate
-                .is_none_or(|bitrate| bitrate > i32::try_from(maximum).unwrap_or(i32::MAX))
-        });
+    let wants_mp3 = requested_format.is_none_or(|format| format.eq_ignore_ascii_case("mp3"));
+    let wants_raw = requested_format.is_some_and(|format| format.eq_ignore_ascii_case("raw"));
+    let needs_transcode = !wants_raw
+        && (requested_format.is_some()
+            || max_bitrate.is_some_and(|maximum| {
+                track
+                    .bitrate
+                    .is_none_or(|bitrate| bitrate > i32::try_from(maximum).unwrap_or(i32::MAX))
+            }));
 
-    let key = Key::new(track.file_key.as_str())?;
-    let transcoder_local = matches!(storage.delivery(&key).await, Ok(Delivery::NginxInternal(_)));
-    if needs_transcode && user.can(Permissions::TRANSCODE) {
-        let format = requested_format.unwrap_or("mp3");
-        let bitrate = max_bitrate.unwrap_or(128).clamp(32, 320);
-        let cache_path = transcode_cache_path(state, track.id, format, bitrate);
-        if let Some(response) = cached_transcode_response(
-            &cache_path,
-            transcoder_content_type(format),
-            download,
-            &track.file_key,
-            &track.title,
-            headers,
-        )
-        .await?
-        {
-            return Ok(response);
-        }
-
-        if let Some(transcoder) = &state.transcoder {
-            let staged = if transcoder_local {
-                None
-            } else {
-                match stage_transcode_source(state, storage.as_ref(), &key).await {
-                    Ok(path) => Some(path),
-                    Err(error) => {
-                        tracing::warn!(%error, "failed to stage source for transcoding");
-                        None
-                    }
-                }
-            };
-
-            if transcoder_local || staged.is_some() {
-                let source_path = staged
-                    .as_ref()
-                    .map(|path| path.to_string_lossy().into_owned());
-                match transcoder
-                    .transcode(&track.file_key, source_path.as_deref(), format, bitrate)
-                    .await
-                {
-                    Ok(transcoded) => {
-                        if let Err(_error) =
-                            fill_transcode_cache(transcoded, cache_path.clone()).await
-                        {
-                            tracing::warn!("failed to fill transcode cache");
-                        } else if let Some(response) = cached_transcode_response(
-                            &cache_path,
-                            transcoder_content_type(format),
-                            download,
-                            &track.file_key,
-                            &track.title,
-                            headers,
-                        )
-                        .await?
-                        {
-                            return Ok(response);
-                        }
-                    }
-                    Err(error) => {
-                        if let Some(path) = staged {
-                            let _ = tokio::fs::remove_file(path).await;
-                        }
-                        tracing::warn!(%error, "transcoder unavailable, serving original");
-                    }
-                }
-            }
+    if needs_transcode && wants_mp3 && !download && user.can(Permissions::TRANSCODE) {
+        let preset = Preset::for_max_bitrate(max_bitrate.unwrap_or(320));
+        if crate::renditions::prepare(state, track.id, preset).await? {
+            return Ok(crate::renditions::response(track.id, preset));
         }
     }
 
+    let key = Key::new(track.file_key.as_str())?;
     let suffix = file_suffix(&track.file_key);
     let content_type = content_type(&suffix);
 
@@ -1250,49 +1178,6 @@ async fn authenticate(
     })
 }
 
-async fn stage_transcode_source(
-    state: &AppState,
-    storage: &dyn mc_storage::Storage,
-    key: &Key,
-) -> mc_core::Result<PathBuf> {
-    let meta = storage.stat(key).await?;
-    let directory = state.staging_path.join("transcode");
-    tokio::fs::create_dir_all(&directory)
-        .await
-        .map_err(|error| CoreError::Unavailable(format!("create transcode staging: {error}")))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ =
-            tokio::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o777)).await;
-    }
-
-    let extension = FsPath::new(key.as_str())
-        .extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or("bin");
-    let path = directory.join(format!("{}.{}", Uuid::now_v7(), extension));
-    let mut file = tokio::fs::File::create(&path)
-        .await
-        .map_err(|error| CoreError::Unavailable(format!("create transcode source: {error}")))?;
-
-    const CHUNK: u64 = 4 * 1024 * 1024;
-    let mut offset = 0;
-    while offset < meta.size {
-        let end = (offset + CHUNK).min(meta.size);
-        let bytes = storage.read_range(key, offset..end).await?;
-        file.write_all(&bytes)
-            .await
-            .map_err(|error| CoreError::Unavailable(format!("write transcode source: {error}")))?;
-        offset = end;
-    }
-    file.flush()
-        .await
-        .map_err(|error| CoreError::Unavailable(format!("flush transcode source: {error}")))?;
-
-    Ok(path)
-}
-
 fn decode_password(value: &str) -> Result<String, SubsonicError> {
     if let Some(encoded) = value.strip_prefix("enc:") {
         let bytes = hex::decode(encoded).map_err(|_| SubsonicError::auth())?;
@@ -1594,182 +1479,6 @@ fn param_usize(params: &SubsonicParams, key: &str, default: usize) -> usize {
         .get(key)
         .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(default)
-}
-
-fn transcode_cache_path(
-    state: &AppState,
-    track_id: Uuid,
-    format: &str,
-    bitrate: u32,
-) -> std::path::PathBuf {
-    let format = format.to_ascii_lowercase();
-    let extension = match format.as_str() {
-        "opus" | "ogg" => "ogg",
-        "aac" | "m4a" => "m4a",
-        _ => "mp3",
-    };
-    state
-        .staging_path
-        .join("transcode-cache")
-        .join(format!("{track_id}-{format}-{bitrate}.{extension}"))
-}
-
-async fn cached_transcode_response(
-    path: &FsPath,
-    content_type: &str,
-    download: bool,
-    file_key: &str,
-    title: &str,
-    headers: &HeaderMap,
-) -> Result<Option<Response>, SubsonicError> {
-    let Ok(metadata) = tokio::fs::metadata(path).await else {
-        return Ok(None);
-    };
-    if !metadata.is_file() || metadata.len() == 0 {
-        return Ok(None);
-    }
-
-    let total = metadata.len();
-    let requested = headers.get(RANGE).and_then(|value| value.to_str().ok());
-    let range = match parse_byte_range(requested, total) {
-        Ok(range) => range,
-        Err(()) => {
-            let mut response = StatusCode::RANGE_NOT_SATISFIABLE.into_response();
-            response.headers_mut().insert(
-                CONTENT_RANGE,
-                HeaderValue::from_str(&format!("bytes */{total}"))
-                    .map_err(|_| SubsonicError::internal())?,
-            );
-            return Ok(Some(response));
-        }
-    };
-    let (start, end) = range.unwrap_or((0, total - 1));
-    let length = end - start + 1;
-
-    let mut file = tokio::fs::File::open(path)
-        .await
-        .map_err(|_| SubsonicError::internal())?;
-    file.seek(SeekFrom::Start(start))
-        .await
-        .map_err(|_| SubsonicError::internal())?;
-    let stream = ReaderStream::new(file.take(length));
-    let mut response = Response::new(Body::from_stream(stream));
-    let status = if range.is_some() {
-        StatusCode::PARTIAL_CONTENT
-    } else {
-        StatusCode::OK
-    };
-    *response.status_mut() = status;
-
-    response.headers_mut().insert(
-        CONTENT_TYPE,
-        HeaderValue::from_str(content_type).map_err(|_| SubsonicError::internal())?,
-    );
-    response.headers_mut().insert(
-        CONTENT_LENGTH,
-        HeaderValue::from_str(&length.to_string()).map_err(|_| SubsonicError::internal())?,
-    );
-    response
-        .headers_mut()
-        .insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    if range.is_some() {
-        response.headers_mut().insert(
-            CONTENT_RANGE,
-            HeaderValue::from_str(&format!("bytes {start}-{end}/{total}"))
-                .map_err(|_| SubsonicError::internal())?,
-        );
-    }
-    if download {
-        response.headers_mut().insert(
-            CONTENT_DISPOSITION,
-            HeaderValue::from_str(&content_disposition(file_key, title))
-                .map_err(|_| SubsonicError::internal())?,
-        );
-    }
-
-    Ok(Some(response))
-}
-
-fn parse_byte_range(header: Option<&str>, size: u64) -> Result<Option<(u64, u64)>, ()> {
-    let Some(header) = header else {
-        return Ok(None);
-    };
-    let value = header.strip_prefix("bytes=").ok_or(())?;
-    if value.contains(',') {
-        return Err(());
-    }
-    let (start, end) = value.split_once('-').ok_or(())?;
-    if start.is_empty() {
-        let suffix = end.parse::<u64>().map_err(|_| ())?;
-        if suffix == 0 || size == 0 {
-            return Err(());
-        }
-        return Ok(Some((size.saturating_sub(suffix), size - 1)));
-    }
-    let start = start.parse::<u64>().map_err(|_| ())?;
-    if start >= size {
-        return Err(());
-    }
-    let end = if end.is_empty() {
-        size - 1
-    } else {
-        end.parse::<u64>().map_err(|_| ())?.min(size - 1)
-    };
-    if end < start {
-        return Err(());
-    }
-
-    Ok(Some((start, end)))
-}
-
-async fn fill_transcode_cache(
-    mut response: reqwest::Response,
-    cache_path: std::path::PathBuf,
-) -> Result<(), SubsonicError> {
-    if let Some(directory) = cache_path.parent() {
-        tokio::fs::create_dir_all(directory)
-            .await
-            .map_err(|_| SubsonicError::internal())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ =
-                tokio::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o777)).await;
-        }
-    }
-
-    let temporary = cache_path.with_extension(format!("part-{}", Uuid::now_v7()));
-    let mut file = tokio::fs::File::create(&temporary)
-        .await
-        .map_err(|_| SubsonicError::internal())?;
-    loop {
-        match response.chunk().await {
-            Ok(Some(chunk)) => {
-                file.write_all(&chunk)
-                    .await
-                    .map_err(|_| SubsonicError::internal())?;
-            }
-            Ok(None) => break,
-            Err(_) => {
-                let _ = tokio::fs::remove_file(&temporary).await;
-                return Err(SubsonicError::internal());
-            }
-        }
-    }
-    file.flush().await.map_err(|_| SubsonicError::internal())?;
-    drop(file);
-    tokio::fs::rename(&temporary, &cache_path)
-        .await
-        .map_err(|_| SubsonicError::internal())?;
-    Ok(())
-}
-
-fn transcoder_content_type(format: &str) -> &'static str {
-    match format.to_ascii_lowercase().as_str() {
-        "opus" | "ogg" => "audio/ogg",
-        "aac" | "m4a" => "audio/aac",
-        _ => "audio/mpeg",
-    }
 }
 
 fn file_suffix(file_key: &str) -> String {

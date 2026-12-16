@@ -12,6 +12,7 @@ pub mod media_files;
 pub mod permissions;
 pub mod play_queue;
 pub mod playlists;
+pub mod renditions;
 pub mod roles;
 pub mod scan_runs;
 pub mod sessions;

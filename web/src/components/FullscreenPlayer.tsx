@@ -40,6 +40,7 @@ import { canSetVolume, seekFromPointer } from "@/lib/device";
 import { prefersReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { usePlayer } from "@/player";
+import { qualityLabel, usePlayerUi } from "@/playerUi";
 
 export type FullscreenPanel = "lyrics" | "queue";
 
@@ -127,6 +128,7 @@ export function FullscreenPlayer({
   const toggleShuffle = usePlayer((state) => state.toggleShuffle);
   const cycleRepeat = usePlayer((state) => state.cycleRepeat);
   const track = queue[index] ?? null;
+  const served = usePlayerUi((state) => state.served);
   const [closing, setClosing] = useState(false);
   const [hover, setHover] = useState<{ ratio: number; time: number } | null>(null);
   const [dragY, setDragY] = useState(0);
@@ -323,6 +325,11 @@ export function FullscreenPlayer({
               </>
             )}
           </p>
+          {served && track && served.trackId === track.id && !served.ready && (
+            <p className="mt-1 truncate text-xs text-white/45">
+              Играет оригинал · {qualityLabel(served.quality)} появится позже
+            </p>
+          )}
         </div>
         <button
           type="button"

@@ -7,7 +7,7 @@ use mc_db::PgPool;
 use mc_scanner::Scanner;
 use uuid::Uuid;
 
-use crate::transcoder::TranscoderClient;
+use mc_queue::Queue;
 use mc_runtime::StorageRegistry;
 
 pub type ArtworkCache = Arc<Mutex<HashMap<(Uuid, u32), (String, Vec<u8>)>>>;
@@ -26,7 +26,7 @@ pub struct AppState {
     pub authz_cache: Arc<crate::authz_cache::AuthzCache>,
     pub cookie_secure: bool,
     pub scan_lock: Arc<tokio::sync::Mutex<()>>,
-    pub transcoder: Option<TranscoderClient>,
+    pub queue: Queue,
     pub metrics: Option<mc_telemetry::PrometheusHandle>,
     pub staging_path: PathBuf,
     pub local_storage_roots: Vec<PathBuf>,

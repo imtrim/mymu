@@ -134,11 +134,12 @@ export function respond(pathname, searchParams) {
     [/^\/api\/v1\/admin\/storages$/, () => ({ body: [{ id: "st1", name: "Локальный диск", kind: "local", access: "read_write", status: "ok", config: { root: "/srv/music-cloud/library/with/a/very/long/path/that/should/wrap" } }] })],
     [/^\/api\/v1\/admin\/libraries$/, () => ({ body: [{ id: "lib1", name: "Музыка", storage_id: "st1", root_prefix: "music/collection", is_import_target: true }] })],
     [/^\/api\/v1\/admin\/users$/, () => ({ body: [{ id: "u1", username: "admin", role: "admin", is_active: true, roles: user.roles }, { id: "u2", username: "very_long_username_for_testing", role: "listener", is_active: false, roles: [] }] })],
-    [/^\/api\/v1\/admin\/jobs$/, () => ({ body: [{ id: "j1", kind: "scan_library", payload: { library_id: "lib1" }, status: "failed", attempts: 3, max_attempts: 3, last_error: "storage unavailable: connection refused while reading /srv/music-cloud/library" }] })],
+    [/^\/api\/v1\/admin\/jobs$/, () => ({ body: { queues: [{ name: "worker", pending: 0, in_progress: 1 }, { name: "transcoder", pending: 14, in_progress: 1 }], failed: [{ seq: 7, kind: "transcode", error: "ffmpeg failed: Invalid data found when processing input", attempts: 3, failed_at: 1765000000 }] } })],
+    [/^\/api\/v1\/tracks\/[^/]+\/renditions(\/[^/]+)?$/, () => ({ body: { ready: false, presets: [{ id: "mp3-320", label: "MP3 320", status: "missing" }, { id: "mp3-192", label: "MP3 192", status: "missing" }, { id: "mp3-128", label: "MP3 128", status: "queued" }] } })],
     [/^\/api\/v1\/audit-log$/, () => ({ body: [{ id: "a1", actor: "admin", action: "library.permission.set", target_type: "library", target_id: "lib1-0000-1111-2222-333344445555", changes: { allow: 4096, deny: 0, target: "role:listeners" }, created_at: "2026-12-14T10:00:00Z" }] })],
     [/^\/api\/v1\/roles$/, () => ({ body: [...user.roles, { id: "r2", name: "Слушатели", color: 3447003, position: 0, permissions: 0, is_everyone: true, member_count: 2 }] })],
     [/^\/api\/v1\/permissions$/, () => ({ body: [{ bit: 1, key: "administrator", label: "Администратор", group: "Сервер" }, { bit: 4096, key: "library_upload", label: "Загрузка", group: "Библиотеки" }] })],
-    [/^\/api\/v1\/admin\/stats$/, () => ({ body: { users: 2, libraries: 1, tracks: 120, albums: 12, artists: 8, media_bytes: 3_600_000_000, jobs_pending: 0, jobs_running: 0, jobs_failed: 0 } })],
+    [/^\/api\/v1\/admin\/stats$/, () => ({ body: { users: 2, libraries: 1, tracks: 120, albums: 12, artists: 8, media_bytes: 3_600_000_000 } })],
   ];
   for (const [pattern, handler] of routes) {
     const match = pathname.match(pattern);

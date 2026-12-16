@@ -12,6 +12,7 @@ use config::Config;
 use mc_crypto::MasterKey;
 use mc_db::PgPool;
 use mc_media::LoftyParser;
+use mc_queue::{Queue, Role};
 use mc_runtime::StorageRegistry;
 use mc_scanner::Scanner;
 use mc_telemetry::{check_fn, Health, TelemetryConfig};
@@ -34,8 +35,8 @@ async fn main() -> anyhow::Result<()> {
     ));
 
     info!(
-        worker_id = %config.worker_id,
         scan_interval_seconds = config.scan_interval_seconds,
+        transcode_mode = ?config.transcode_mode,
         "starting mc-worker"
     );
 
@@ -58,19 +59,24 @@ async fn main() -> anyhow::Result<()> {
         .transpose()
         .context("parse MC_MASTER_KEY")?;
 
+    let queue = Queue::connect(&config.nats_url, "mc-worker")
+        .await
+        .context("connect to nats")?;
+
     let registry = StorageRegistry::load(&pool, master_key.as_ref())
         .await
         .context("load storage registry")?;
-    let state = WorkerState {
+    let state = Arc::new(WorkerState {
         pool: pool.clone(),
+        queue: queue.clone(),
         scanner: Arc::new(Scanner::new(pool.clone(), Arc::new(LoftyParser))),
         parser: Arc::new(LoftyParser),
         registry: Arc::new(RwLock::new(registry)),
         master_key,
         config: config.clone(),
-    };
+    });
 
-    let health = health_router(pool.clone(), metrics_handle);
+    let health = health_router(pool.clone(), queue.clone(), metrics_handle);
     let health_listener = TcpListener::bind(&config.health_addr)
         .await
         .with_context(|| format!("bind health server {}", config.health_addr))?;
@@ -80,33 +86,41 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    mc_jobs::heartbeat(&pool, &config.worker_id, env!("CARGO_PKG_VERSION"))
-        .await
-        .context("send initial heartbeat")?;
-
-    let heartbeat_pool = pool.clone();
-    let heartbeat_worker = config.worker_id.clone();
+    let heartbeat_queue = queue.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(10));
         loop {
             tick.tick().await;
-            if let Err(error) = mc_jobs::heartbeat(
-                &heartbeat_pool,
-                &heartbeat_worker,
-                env!("CARGO_PKG_VERSION"),
-            )
-            .await
-            {
+            if let Err(error) = heartbeat_queue.heartbeat(Role::Worker).await {
                 error!(%error, "failed to send heartbeat");
             }
         }
     });
 
+    let consumer_state = state.clone();
+    tokio::spawn(async move {
+        loop {
+            let handler_state = consumer_state.clone();
+            let result = consumer_state
+                .queue
+                .consume(Role::Worker, move |job, _delivery| {
+                    let state = handler_state.clone();
+                    async move { worker::process_job(&state, job).await }
+                })
+                .await;
+            if let Err(error) = result {
+                error!(%error, "job consumer stopped, restarting");
+            }
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+    });
+
+    worker::plan_renditions(&state).await;
+
     let (fs_tx, mut fs_rx) = tokio::sync::mpsc::unbounded_channel::<Vec<PathBuf>>();
     let mut watchers = HashMap::new();
     worker::refresh_watchers(&state, &mut watchers, &fs_tx).await;
 
-    let mut job_tick = tokio::time::interval(Duration::from_secs(2));
     let mut scan_tick = tokio::time::interval(Duration::from_secs(config.scan_interval_seconds));
     let mut watch_tick = tokio::time::interval(Duration::from_secs(30));
     let mut last_fs_scan: Option<Instant> = None;
@@ -114,9 +128,6 @@ async fn main() -> anyhow::Result<()> {
 
     loop {
         tokio::select! {
-            _ = job_tick.tick() => {
-                worker::process_jobs(&state).await;
-            }
             _ = scan_tick.tick() => {
                 worker::reload_and_scan(&state).await;
                 worker::refresh_watchers(&state, &mut watchers, &fs_tx).await;
@@ -147,11 +158,26 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn health_router(pool: PgPool, metrics: Option<mc_telemetry::PrometheusHandle>) -> axum::Router {
-    let health = Health::new().with_check(check_fn("postgres", move || {
-        let pool = pool.clone();
-        async move { mc_db::ping(&pool).await.map_err(|error| error.to_string()) }
-    }));
+fn health_router(
+    pool: PgPool,
+    queue: Queue,
+    metrics: Option<mc_telemetry::PrometheusHandle>,
+) -> axum::Router {
+    let health = Health::new()
+        .with_check(check_fn("postgres", move || {
+            let pool = pool.clone();
+            async move { mc_db::ping(&pool).await.map_err(|error| error.to_string()) }
+        }))
+        .with_check(check_fn("nats", move || {
+            let connected = queue.is_connected();
+            async move {
+                if connected {
+                    Ok(())
+                } else {
+                    Err("disconnected".to_owned())
+                }
+            }
+        }));
 
     let mut router = health.router();
     if let Some(handle) = metrics {

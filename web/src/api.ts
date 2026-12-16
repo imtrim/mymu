@@ -108,9 +108,6 @@ export type AdminStats = {
   albums: number;
   artists: number;
   media_bytes: number;
-  jobs_pending: number;
-  jobs_running: number;
-  jobs_failed: number;
 };
 
 export type ScanRunRecord = {
@@ -254,14 +251,23 @@ export type ScanStats = {
   errors: number;
 };
 
-export type JobRecord = {
-  id: string;
+export type FailedJob = {
+  seq: number;
   kind: string;
-  payload: Record<string, unknown>;
-  status: string;
+  error: string;
   attempts: number;
-  max_attempts: number;
-  last_error: string | null;
+  failed_at: number;
+};
+
+export type QueueOverview = {
+  queues: { name: string; pending: number; in_progress: number }[];
+  failed: FailedJob[];
+};
+
+export type RenditionStatus = "ready" | "queued" | "failed" | "stale" | "missing";
+
+export type RenditionList = {
+  presets: { id: string; label: string; status: RenditionStatus }[];
 };
 
 export type TagChanges = {
@@ -511,7 +517,13 @@ export const api = {
   starArtist: (id: string) => put(`/api/v1/artists/${id}/star`),
   unstarArtist: (id: string) => remove(`/api/v1/artists/${id}/star`),
 
-  streamUrl: (trackId: string) => `/api/v1/stream/${trackId}`,
+  streamUrl: (trackId: string, quality?: string) =>
+    quality && quality !== "original"
+      ? `/api/v1/stream/${trackId}?quality=${encodeURIComponent(quality)}`
+      : `/api/v1/stream/${trackId}`,
+  renditions: (trackId: string) => request<RenditionList>(`/api/v1/tracks/${trackId}/renditions`),
+  requestRendition: (trackId: string, preset: string) =>
+    post<{ ready: boolean }>(`/api/v1/tracks/${trackId}/renditions/${encodeURIComponent(preset)}`),
   downloadUrl: (trackId: string) => `/api/v1/download/${trackId}`,
   artworkUrl: (albumId: string, size?: number) =>
     `/api/v1/artwork/${albumId}${size ? `?size=${size}` : ""}`,
@@ -566,7 +578,7 @@ export const api = {
   admin: {
     stats: () => request<AdminStats>("/api/v1/admin/stats"),
     scan: () => post<LibraryScanResult[]>("/api/v1/admin/scan"),
-    scanAsync: () => post<{ job_id: string }>("/api/v1/admin/scan/async"),
+    scanAsync: () => post<{ queued: boolean }>("/api/v1/admin/scan/async"),
     storages: () => request<Storage[]>("/api/v1/admin/storages"),
     createStorage: (body: {
       name: string;
@@ -592,8 +604,8 @@ export const api = {
       body: { role?: Role; is_active?: boolean; password?: string },
     ) => patch<AdminUser>(`/api/v1/admin/users/${id}`, body),
     deleteUser: (id: string) => remove(`/api/v1/admin/users/${id}`),
-    jobs: () => request<JobRecord[]>("/api/v1/admin/jobs"),
-    retryJob: (id: string) => post<void>(`/api/v1/admin/jobs/${id}/retry`),
+    jobs: () => request<QueueOverview>("/api/v1/admin/jobs"),
+    retryJob: (seq: number) => post<void>(`/api/v1/admin/jobs/${seq}/retry`),
     tagEdits: () => request<TagEdit[]>("/api/v1/admin/tag-edits"),
     createTagEdit: (body: {
       track_ids: string[];

@@ -6,10 +6,10 @@ Self-hosted музыкальный сервер: веб-плеер, Subsonic API
 
 | Путь | Что это |
 | --- | --- |
-| `crates/` | общие Rust-библиотеки: домен, авторизация, БД и миграции, задания, теги, хранилища, сканер, телеметрия |
+| `crates/` | общие Rust-библиотеки: домен, авторизация, БД и миграции, очередь заданий, теги, хранилища, сканер, телеметрия |
 | `services/api` | `mc-api`: HTTP API, Subsonic `/rest`, загрузки `/tus`, стриминг |
 | `services/worker` | `mc-worker`: автоскан, inotify, импорт загрузок, запись тегов и обложек |
-| `services/transcoder` | `mc-transcoder`: HTTP-транскодер на ffmpeg с дисковым кэшем |
+| `services/transcoder` | `mc-transcoder`: берёт задания перекодирования из очереди и готовит версии треков на ffmpeg |
 | `web/` | SPA на React и nginx со статикой |
 | `Dockerfile` | образы api, worker и transcoder из одного воркспейса |
 | `compose.yml` | весь стек, образы собираются из исходников |
@@ -36,6 +36,17 @@ docker compose --env-file /opt/mymu/.env up -d --build
 - **Свой TLS**: `MC_DOMAIN`, `MC_EMAIL`, сертификат через certbot (`COMPOSE_PROFILES=tls`), затем `MC_TLS=on` и запуск с `-f compose.yml -f compose.tls.yml`.
 - **Cloudflare Tunnel**: `COMPOSE_PROFILES=home`, `CLOUDFLARE_TUNNEL_TOKEN`, `MC_COOKIE_SECURE=true`.
 
+## Очередь и перекодирование
+
+Фоновые задания (импорт загрузок, запись тегов, сканы, перекодирование) идут через NATS JetStream. Postgres хранит только данные: в `track_renditions` записано, какие версии трека готовы.
+
+Версии MP3 320/192/128 готовит `mc-transcoder` по одной, складывает в том `renditions`, а nginx отдаёт их как обычные файлы. Режим задаётся `MC_TRANSCODE_MODE`:
+
+- `on_demand` — версия ставится в очередь при первом запросе в этом качестве; пока её нет, отдаётся оригинал, и плеер это показывает.
+- `on_upload` — после каждого скана и импорта в очередь встают все качества для новых и изменённых треков.
+
+Упавшие задания видны в «Админка → Задания», их можно перезапустить.
+
 ## S3
 
 1. `MC_MASTER_KEY` в `.env` (`openssl rand -hex 32`).
@@ -50,7 +61,7 @@ URL `https://<домен>/rest`, логин пользователя mymu, па�
 
 ## Метрики
 
-С `MC_METRICS=true` сервисы отдают Prometheus-метрики: `mc-api:8080/metrics`, `mc-worker:8081/metrics`, `mc-transcoder:8082/metrics`.
+С `MC_METRICS=true` сервисы отдают Prometheus-метрики: `mc-api:8080/metrics`, `mc-worker:8081/metrics`, `mc-transcoder:8090/metrics`.
 
 ## Бэкап
 

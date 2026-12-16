@@ -714,19 +714,19 @@ pub async fn scan_events(
 pub async fn list_jobs(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<Vec<mc_jobs::JobRecord>>, ApiError> {
+) -> Result<Json<mc_queue::QueueOverview>, ApiError> {
     auth::require_permission(&state, &headers, Permissions::RUN_SCANS).await?;
-    Ok(Json(mc_jobs::list(&state.pool, 100).await?))
+    Ok(Json(state.queue.overview().await?))
 }
 
 pub async fn retry_job(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Path(id): Path<Uuid>,
+    Path(seq): Path<u64>,
 ) -> Result<StatusCode, ApiError> {
     auth::require_permission(&state, &headers, Permissions::RUN_SCANS).await?;
 
-    if mc_jobs::retry(&state.pool, id).await? {
+    if state.queue.retry_failed(seq).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiError::new(StatusCode::NOT_FOUND, "job not found"))

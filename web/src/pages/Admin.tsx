@@ -10,7 +10,8 @@ import {
   type AdminUser,
   type AuditRecord,
   type ServiceStatus,
-  type JobRecord,
+  type FailedJob,
+  type QueueOverview,
   type Library,
   type LibraryScanResult,
   type Role,
@@ -35,6 +36,13 @@ const jobKindLabels: Record<string, string> = {
   writeback: "Запись тегов",
   import: "Импорт файла",
   scan: "Скан",
+  transcode: "Перекодирование",
+  unknown: "Неизвестное задание",
+};
+
+const queueLabels: Record<string, string> = {
+  worker: "Воркер",
+  transcoder: "Транскодер",
 };
 
 function formatBytes(bytes: number) {
@@ -43,14 +51,6 @@ function formatBytes(bytes: number) {
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
-
-const jobStatusLabels: Record<string, string> = {
-  pending: "ожидает",
-  running: "выполняется",
-  done: "готово",
-  failed: "ошибка",
-  needs_review: "нужна проверка",
-};
 
 function Section({ show, children }: { show: boolean; children: ReactNode }) {
   if (!show) return null;
@@ -75,7 +75,7 @@ export function AdminPage() {
   const [storages, setStorages] = useState<Storage[]>([]);
   const [libraries, setLibraries] = useState<Library[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
-  const [jobs, setJobs] = useState<JobRecord[]>([]);
+  const [jobs, setJobs] = useState<QueueOverview | null>(null);
   const [audit, setAudit] = useState<AuditRecord[]>([]);
   const [scanResults, setScanResults] = useState<LibraryScanResult[] | null>(null);
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -250,9 +250,9 @@ export function AdminPage() {
     }
   };
 
-  const retryJob = async (job: JobRecord) => {
+  const retryJob = async (job: FailedJob) => {
     try {
-      await api.admin.retryJob(job.id);
+      await api.admin.retryJob(job.seq);
       await load();
     } catch (caught) {
       showError(caught);
@@ -361,8 +361,11 @@ export function AdminPage() {
             ["Пользователи", stats?.users ?? users.length],
             ["Библиотеки", stats?.libraries ?? libraries.length],
             ["Размер медиа", formatBytes(stats?.media_bytes ?? 0)],
-            ["Задания", (stats?.jobs_pending ?? 0) + (stats?.jobs_running ?? 0)],
-            ["Ошибки заданий", stats?.jobs_failed ?? 0],
+            [
+              "Задания",
+              (jobs?.queues ?? []).reduce((sum, item) => sum + item.pending + item.in_progress, 0),
+            ],
+            ["Ошибки заданий", jobs?.failed.length ?? 0],
           ].map(([label, value]) => (
             <div key={label} className="rounded-xl bg-foreground/[0.05] px-3.5 py-3 md:p-4">
               <p className="truncate text-xs text-muted-foreground">{label}</p>
@@ -479,39 +482,49 @@ export function AdminPage() {
           <div>
             <h2 className="font-semibold">Задания</h2>
             <p className="text-xs text-muted-foreground">
-              Фоновые задания: импорт, запись тегов и сканы.
+              Очереди фоновых заданий: импорт, запись тегов, сканы и перекодирование.
             </p>
           </div>
           <Button variant="outline" size="sm" onClick={() => void load().catch(showError)}>
             Обновить
           </Button>
         </div>
+        <div className="grid grid-cols-2 gap-2.5 md:gap-3">
+          {(jobs?.queues ?? []).map((item) => (
+            <div key={item.name} className="rounded-xl bg-foreground/[0.05] px-3.5 py-3 md:p-4">
+              <p className="truncate text-xs text-muted-foreground">
+                {queueLabels[item.name] ?? item.name}
+              </p>
+              <p className="mt-1 text-sm">
+                <span className="text-xl font-semibold tabular-nums">{item.pending}</span>{" "}
+                <span className="text-muted-foreground">в очереди</span>
+                {item.in_progress > 0 && (
+                  <span className="text-muted-foreground"> · {item.in_progress} в работе</span>
+                )}
+              </p>
+            </div>
+          ))}
+        </div>
+        <h3 className="pt-2 text-sm font-semibold">Ошибки</h3>
         <div className="divide-y text-sm">
-          {jobs.map((job) => (
-            <div key={job.id} className="flex flex-wrap items-center gap-3 py-2">
+          {(jobs?.failed ?? []).map((job) => (
+            <div key={job.seq} className="flex flex-wrap items-center gap-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="font-medium">
                   {jobKindLabels[job.kind] ?? job.kind}{" "}
                   <span className="text-xs text-muted-foreground">
-                    {jobStatusLabels[job.status] ?? job.status} · попытки {job.attempts}/{job.max_attempts}
+                    попыток {job.attempts} · {new Date(job.failed_at * 1000).toLocaleString("ru-RU")}
                   </span>
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {String(job.payload.source_key ?? job.payload.filename ?? "")}
-                </p>
-                {job.last_error && (
-                  <p className="truncate text-xs text-destructive">{job.last_error}</p>
-                )}
+                <p className="truncate text-xs text-destructive">{job.error}</p>
               </div>
-              {(job.status === "needs_review" || job.status === "failed") && (
-                <Button variant="outline" size="sm" onClick={() => void retryJob(job)}>
-                  Повторить
-                </Button>
-              )}
+              <Button variant="outline" size="sm" onClick={() => void retryJob(job)}>
+                Повторить
+              </Button>
             </div>
           ))}
-          {jobs.length === 0 && (
-            <p className="text-sm text-muted-foreground">Заданий пока нет.</p>
+          {(jobs?.failed.length ?? 0) === 0 && (
+            <p className="text-sm text-muted-foreground">Упавших заданий нет.</p>
           )}
         </div>
       </Section>

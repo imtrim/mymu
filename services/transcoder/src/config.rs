@@ -5,13 +5,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Config {
-    pub bind_addr: String,
-    pub library_path: String,
-    pub staging_path: String,
-    pub cache_dir: String,
-    pub cache_max_bytes: u64,
+    pub database_url: String,
+    pub database_max_connections: u32,
+    pub nats_url: String,
+    pub master_key: Option<String>,
+    pub renditions_dir: String,
+    pub health_addr: String,
+    pub timeout_seconds: u64,
     pub metrics: bool,
-    pub metrics_addr: String,
     pub log_json: bool,
     pub log_filter: String,
 }
@@ -19,13 +20,14 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            bind_addr: "0.0.0.0:8090".to_owned(),
-            library_path: "/library".to_owned(),
-            staging_path: "/staging".to_owned(),
-            cache_dir: "/cache".to_owned(),
-            cache_max_bytes: 10 * 1024 * 1024 * 1024,
+            database_url: String::new(),
+            database_max_connections: 2,
+            nats_url: "nats://nats:4222".to_owned(),
+            master_key: None,
+            renditions_dir: "/renditions".to_owned(),
+            health_addr: "0.0.0.0:8090".to_owned(),
+            timeout_seconds: 1800,
             metrics: false,
-            metrics_addr: "0.0.0.0:8082".to_owned(),
             log_json: true,
             log_filter: "info".to_owned(),
         }
@@ -39,12 +41,12 @@ impl Config {
             .extract()
             .context("read configuration from environment")?;
 
-        if config.library_path.trim().is_empty() {
-            bail!("MC_LIBRARY_PATH is required");
+        if config.database_url.trim().is_empty() {
+            bail!("MC_DATABASE_URL is required");
         }
 
-        if config.cache_dir.trim().is_empty() {
-            bail!("MC_CACHE_DIR is required");
+        if config.renditions_dir.trim().is_empty() {
+            bail!("MC_RENDITIONS_DIR is required");
         }
 
         Ok(config)

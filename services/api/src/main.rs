@@ -13,8 +13,8 @@ mod rate_limit;
 mod roles;
 mod state;
 mod subsonic;
+mod renditions;
 mod tag_edits;
-mod transcoder;
 mod uploads;
 
 use std::sync::Arc;
@@ -41,6 +41,7 @@ use mc_crypto::MasterKey;
 use mc_db::repos::{libraries, permissions as db_permissions, roles as db_roles, users};
 use mc_db::PgPool;
 use mc_media::LoftyParser;
+use mc_queue::{Queue, Role};
 use mc_runtime::StorageRegistry;
 use mc_scanner::{ScanMode, ScanStats, Scanner};
 use mc_telemetry::{check_fn, Health, TelemetryConfig};
@@ -51,7 +52,6 @@ use tokio::net::TcpListener;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 use tracing::{error, info, warn};
-use transcoder::TranscoderClient;
 use uuid::Uuid;
 
 #[tokio::main]
@@ -81,7 +81,6 @@ async fn main() -> anyhow::Result<()> {
         metrics = config.metrics,
         library = %config.library_path,
         scan_on_start = config.scan_on_start,
-        transcoder = config.transcoder_url.as_deref().unwrap_or(""),
         "starting mc-api"
     );
 
@@ -143,11 +142,9 @@ async fn main() -> anyhow::Result<()> {
         .context("load storage registry")?;
     let scanner = Arc::new(Scanner::new(pool.clone(), Arc::new(LoftyParser)));
 
-    let transcoder = config
-        .transcoder_url
-        .as_deref()
-        .filter(|url| !url.is_empty())
-        .map(TranscoderClient::new);
+    let queue = Queue::connect(&config.nats_url, "mc-api")
+        .await
+        .context("connect to nats")?;
 
     let local_storage_roots = config
         .local_storage_roots
@@ -181,7 +178,7 @@ async fn main() -> anyhow::Result<()> {
         authz_cache: Arc::new(AuthzCache::new()),
         cookie_secure: config.cookie_secure,
         scan_lock: Arc::new(tokio::sync::Mutex::new(())),
-        transcoder,
+        queue: queue.clone(),
         metrics: metrics_handle,
         staging_path: std::path::PathBuf::from(&config.staging_path),
         local_storage_roots,
@@ -220,7 +217,7 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    let health = health_router(pool);
+    let health = health_router(pool, queue);
     let api = api_router(state);
 
     let app = health
@@ -248,15 +245,26 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn health_router(pool: PgPool) -> Router {
-    let health = Health::new().with_check(check_fn("postgres", move || {
-        let pool = pool.clone();
-        async move {
-            mc_db::ping(&pool)
-                .await
-                .map_err(|ping_error| ping_error.to_string())
-        }
-    }));
+fn health_router(pool: PgPool, queue: Queue) -> Router {
+    let health = Health::new()
+        .with_check(check_fn("postgres", move || {
+            let pool = pool.clone();
+            async move {
+                mc_db::ping(&pool)
+                    .await
+                    .map_err(|ping_error| ping_error.to_string())
+            }
+        }))
+        .with_check(check_fn("nats", move || {
+            let connected = queue.is_connected();
+            async move {
+                if connected {
+                    Ok(())
+                } else {
+                    Err("disconnected".to_owned())
+                }
+            }
+        }));
 
     health.router()
 }
@@ -314,6 +322,11 @@ fn api_router(state: AppState) -> Router {
         .route("/api/v1/history", get(catalog::history))
         .route("/api/v1/tracks/{id}/scrobble", post(catalog::scrobble))
         .route("/api/v1/tracks/{id}/lyrics", get(catalog::track_lyrics))
+        .route("/api/v1/tracks/{id}/renditions", get(renditions::list))
+        .route(
+            "/api/v1/tracks/{id}/renditions/{preset}",
+            post(renditions::request),
+        )
         .route("/api/v1/tracks", get(catalog::tracks))
         .route("/api/v1/genres", get(catalog::genres))
         .route("/api/v1/tracks/{id}", get(catalog::track))
@@ -377,7 +390,7 @@ fn api_router(state: AppState) -> Router {
             patch(admin::update_user).delete(admin::delete_user),
         )
         .route("/api/v1/admin/jobs", get(admin::list_jobs))
-        .route("/api/v1/admin/jobs/{id}/retry", post(admin::retry_job))
+        .route("/api/v1/admin/jobs/{seq}/retry", post(admin::retry_job))
         .route(
             "/api/v1/tag-edits",
             get(tag_edits::list).post(tag_edits::create),
@@ -673,20 +686,15 @@ async fn service_status(
     headers: HeaderMap,
 ) -> Result<Json<ServiceStatus>, ApiError> {
     auth::authenticate(&state, &headers).await?;
-    let transcoder = match &state.transcoder {
-        Some(client) => client.is_available().await,
-        None => false,
-    };
-    let worker = mc_jobs::is_worker_online(&state.pool, 30)
-        .await
-        .unwrap_or(false);
+    let worker = state.queue.is_online(Role::Worker).await;
+    let transcoder = state.queue.is_online(Role::Transcoder).await;
 
     Ok(Json(ServiceStatus { worker, transcoder }))
 }
 
 #[derive(Debug, Serialize)]
 struct ScanQueued {
-    job_id: Uuid,
+    queued: bool,
 }
 
 async fn scan_async(
@@ -695,8 +703,8 @@ async fn scan_async(
 ) -> Result<(StatusCode, Json<ScanQueued>), ApiError> {
     auth::require_permission(&state, &headers, mc_authz::Permissions::RUN_SCANS).await?;
 
-    let job_id = mc_jobs::enqueue(&state.pool, "scan", serde_json::json!({})).await?;
-    Ok((StatusCode::ACCEPTED, Json(ScanQueued { job_id })))
+    state.queue.publish(&mc_queue::Job::Scan).await?;
+    Ok((StatusCode::ACCEPTED, Json(ScanQueued { queued: true })))
 }
 
 async fn scan(State(state): State<AppState>, headers: HeaderMap) -> Response {

@@ -41,12 +41,11 @@ ENTRYPOINT ["/usr/local/bin/mc-worker"]
 FROM alpine:3.21 AS transcoder
 RUN apk add --no-cache ffmpeg ca-certificates \
     && adduser -D -u 10001 transcoder \
-    && mkdir -p /cache \
-    && chown transcoder:transcoder /cache
+    && mkdir -p /renditions \
+    && chown transcoder:transcoder /renditions
 COPY --from=builder /out/mc-transcoder /usr/local/bin/mc-transcoder
-ENV MC_BIND_ADDR=0.0.0.0:8090 \
-    MC_LIBRARY_PATH=/library \
-    MC_CACHE_DIR=/cache \
+ENV MC_HEALTH_ADDR=0.0.0.0:8090 \
+    MC_RENDITIONS_DIR=/renditions \
     MC_HEALTHCHECK_URL=http://127.0.0.1:8090/healthz
 USER transcoder
 EXPOSE 8090

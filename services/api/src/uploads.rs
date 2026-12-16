@@ -458,20 +458,22 @@ async fn resolve_library(
         .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "no uploadable libraries configured"))
 }
 
+async fn queue_import(state: &AppState, upload: &UploadRecord, key: &Key) {
+    let job = mc_queue::Job::Import {
+        upload_id: Some(upload.id),
+        library_id: upload.library_id,
+        source_key: key.as_str().to_owned(),
+    };
+    if let Err(error) = state.queue.publish(&job).await {
+        tracing::warn!(%error, "failed to enqueue import job");
+    }
+}
+
 async fn complete_upload(state: &AppState, upload: &UploadRecord) -> Result<()> {
     let key = finalize(state, upload).await?;
     uploads::finish(&state.pool, upload.id, "complete", None).await?;
 
-    let payload = serde_json::json!({
-        "upload_id": upload.id,
-        "library_id": upload.library_id,
-        "source_key": key.as_str(),
-        "filename": upload.filename,
-    });
-
-    if let Err(error) = mc_jobs::enqueue(&state.pool, "import", payload).await {
-        tracing::warn!(%error, "failed to enqueue import job");
-    }
+    queue_import(state, upload, &key).await;
 
     Ok(())
 }
@@ -617,15 +619,7 @@ async fn finish_direct(
     key: Key,
 ) -> Result<()> {
     uploads::finish(&state.pool, upload.id, "complete", None).await?;
-    let payload = serde_json::json!({
-        "upload_id": upload.id,
-        "library_id": upload.library_id,
-        "source_key": key.as_str(),
-        "filename": upload.filename,
-    });
-    if let Err(error) = mc_jobs::enqueue(&state.pool, "import", payload).await {
-        tracing::warn!(%error, "failed to enqueue import job");
-    }
+    queue_import(state, upload, &key).await;
     spawn_upload_scan(state, library, storage, key, upload.user_id);
 
     Ok(())
