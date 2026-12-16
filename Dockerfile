@@ -1,8 +1,7 @@
 # syntax=docker/dockerfile:1
 
 FROM rust:1-alpine AS builder
-RUN apk add --no-cache gcc musl-dev protobuf-dev
-ENV PROTOC=/usr/bin/protoc
+RUN apk add --no-cache gcc musl-dev
 ARG TARGETARCH
 RUN case "$TARGETARCH" in \
         amd64) echo x86_64-unknown-linux-musl > /rust-target ;; \
@@ -11,7 +10,6 @@ RUN case "$TARGETARCH" in \
     esac
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
-COPY proto proto
 COPY crates crates
 COPY services services
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
@@ -46,11 +44,11 @@ RUN apk add --no-cache ffmpeg ca-certificates \
     && mkdir -p /cache \
     && chown transcoder:transcoder /cache
 COPY --from=builder /out/mc-transcoder /usr/local/bin/mc-transcoder
-ENV MC_BIND_ADDR=0.0.0.0:50051 \
+ENV MC_BIND_ADDR=0.0.0.0:8090 \
     MC_LIBRARY_PATH=/library \
     MC_CACHE_DIR=/cache \
-    MC_TRANSCODER_URL=http://127.0.0.1:50051
+    MC_HEALTHCHECK_URL=http://127.0.0.1:8090/healthz
 USER transcoder
-EXPOSE 50051
+EXPOSE 8090
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=5 CMD ["/usr/local/bin/mc-transcoder", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/mc-transcoder"]

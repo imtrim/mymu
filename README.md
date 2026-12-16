@@ -7,10 +7,9 @@ Self-hosted музыкальный сервер: веб-плеер, Subsonic API
 | Путь | Что это |
 | --- | --- |
 | `crates/` | общие Rust-библиотеки: домен, авторизация, БД и миграции, задания, теги, хранилища, сканер, телеметрия |
-| `proto/` | gRPC-контракт транскодера |
 | `services/api` | `mc-api`: HTTP API, Subsonic `/rest`, загрузки `/tus`, стриминг |
 | `services/worker` | `mc-worker`: автоскан, inotify, импорт загрузок, запись тегов и обложек |
-| `services/transcoder` | `mc-transcoder`: gRPC-транскодер на ffmpeg с дисковым кэшем |
+| `services/transcoder` | `mc-transcoder`: HTTP-транскодер на ffmpeg с дисковым кэшем |
 | `web/` | SPA на React и nginx со статикой |
 | `Dockerfile` | образы api, worker и transcoder из одного воркспейса |
 | `compose.yml` | весь стек, образы собираются из исходников |

@@ -17,13 +17,11 @@ use mc_db::repos::catalog::{
 };
 use mc_db::repos::playlists::{self, PlaylistRecord};
 use mc_db::repos::{history, play_queue, users};
-use mc_proto::transcoder::TranscodeChunk;
 use mc_storage::{Delivery, Key};
 use rand::seq::SliceRandom;
 use serde_json::{json, Map, Value};
 use subtle::ConstantTimeEq;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
-use tokio_stream::StreamExt;
 use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 
@@ -726,8 +724,9 @@ async fn stream_inner(
                     .transcode(&track.file_key, source_path.as_deref(), format, bitrate)
                     .await
                 {
-                    Ok(stream) => {
-                        if let Err(_error) = fill_transcode_cache(stream, cache_path.clone()).await
+                    Ok(transcoded) => {
+                        if let Err(_error) =
+                            fill_transcode_cache(transcoded, cache_path.clone()).await
                         {
                             tracing::warn!("failed to fill transcode cache");
                         } else if let Some(response) = cached_transcode_response(
@@ -1724,7 +1723,7 @@ fn parse_byte_range(header: Option<&str>, size: u64) -> Result<Option<(u64, u64)
 }
 
 async fn fill_transcode_cache(
-    mut stream: tonic::Streaming<TranscodeChunk>,
+    mut response: reqwest::Response,
     cache_path: std::path::PathBuf,
 ) -> Result<(), SubsonicError> {
     if let Some(directory) = cache_path.parent() {
@@ -1743,13 +1742,14 @@ async fn fill_transcode_cache(
     let mut file = tokio::fs::File::create(&temporary)
         .await
         .map_err(|_| SubsonicError::internal())?;
-    while let Some(item) = stream.next().await {
-        match item {
-            Ok(chunk) => {
-                file.write_all(&chunk.data)
+    loop {
+        match response.chunk().await {
+            Ok(Some(chunk)) => {
+                file.write_all(&chunk)
                     .await
                     .map_err(|_| SubsonicError::internal())?;
             }
+            Ok(None) => break,
             Err(_) => {
                 let _ = tokio::fs::remove_file(&temporary).await;
                 return Err(SubsonicError::internal());

@@ -1,4 +1,5 @@
 mod config;
+mod probe;
 mod transcoder;
 
 use std::net::SocketAddr;
@@ -7,18 +8,16 @@ use std::path::PathBuf;
 use anyhow::Context;
 use config::Config;
 use mc_core::StorageId;
-use mc_proto::transcoder::transcoder_server::TranscoderServer;
 use mc_storage::LocalStorage;
 use mc_telemetry::TelemetryConfig;
 use tokio::net::TcpListener;
-use tonic::transport::Server;
 use tracing::info;
 use transcoder::TranscoderService;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("healthcheck") {
-        return healthcheck().await;
+        return probe::run();
     }
 
     let config = Config::from_env()?;
@@ -67,48 +66,14 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("bind {address}"))?;
     let local_address = listener.local_addr()?;
 
-    let (reporter, health_service) = tonic_health::server::health_reporter();
-    reporter
-        .set_serving::<TranscoderServer<TranscoderService>>()
-        .await;
-
     info!(%local_address, "mc-transcoder listening");
 
-    Server::builder()
-        .add_service(TranscoderServer::new(service))
-        .add_service(health_service)
-        .serve_with_incoming_shutdown(
-            tokio_stream::wrappers::TcpListenerStream::new(listener),
-            shutdown_signal(),
-        )
+    axum::serve(listener, transcoder::router(service))
+        .with_graceful_shutdown(shutdown_signal())
         .await
-        .context("grpc server")?;
+        .context("http server")?;
 
     Ok(())
-}
-
-async fn healthcheck() -> anyhow::Result<()> {
-    let url =
-        std::env::var("MC_TRANSCODER_URL").unwrap_or_else(|_| "http://127.0.0.1:50051".to_owned());
-    let channel = tonic::transport::Channel::from_shared(url)
-        .context("parse transcoder URL")?
-        .connect()
-        .await
-        .context("connect to transcoder")?;
-    let mut client = tonic_health::pb::health_client::HealthClient::new(channel);
-    let response = client
-        .check(tonic_health::pb::HealthCheckRequest {
-            service: String::new(),
-        })
-        .await
-        .context("health check")?
-        .into_inner();
-
-    if response.status == tonic_health::pb::health_check_response::ServingStatus::Serving as i32 {
-        Ok(())
-    } else {
-        anyhow::bail!("transcoder is not serving")
-    }
 }
 
 async fn shutdown_signal() {

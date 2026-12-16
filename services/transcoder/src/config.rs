@@ -19,7 +19,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            bind_addr: "0.0.0.0:50051".to_owned(),
+            bind_addr: "0.0.0.0:8090".to_owned(),
             library_path: "/library".to_owned(),
             staging_path: "/staging".to_owned(),
             cache_dir: "/cache".to_owned(),

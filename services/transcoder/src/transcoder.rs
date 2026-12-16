@@ -4,18 +4,87 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use mc_proto::transcoder::transcoder_server::Transcoder;
-use mc_proto::transcoder::{TranscodeChunk, TranscodeRequest};
+use axum::body::{Body, Bytes};
+use axum::extract::State;
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use futures_util::{stream, StreamExt};
 use mc_storage::{Key, LocalStorage, Storage};
+use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio::sync::{mpsc, Mutex, Semaphore};
-use tokio_stream::wrappers::ReceiverStream;
-use tonic::{Request, Response, Status};
 use tracing::{info, warn};
 use uuid::Uuid;
 
 const CHUNK_SIZE: usize = 64 * 1024;
+
+type ChunkSender = mpsc::Sender<Result<Bytes, TranscodeError>>;
+
+#[derive(Debug, Deserialize)]
+pub struct TranscodeRequest {
+    #[serde(default)]
+    source_key: String,
+    #[serde(default)]
+    format: String,
+    #[serde(default)]
+    bitrate_kbps: u32,
+    #[serde(default)]
+    source_path: String,
+    #[serde(default)]
+    cleanup_source: bool,
+}
+
+#[derive(Debug)]
+pub struct TranscodeError {
+    status: StatusCode,
+    message: String,
+}
+
+impl TranscodeError {
+    fn new(status: StatusCode, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            message: message.into(),
+        }
+    }
+
+    fn bad_request(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, message)
+    }
+
+    fn not_found(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::NOT_FOUND, message)
+    }
+
+    fn forbidden(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::FORBIDDEN, message)
+    }
+
+    fn internal(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, message)
+    }
+
+    fn unavailable(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::SERVICE_UNAVAILABLE, message)
+    }
+}
+
+impl std::fmt::Display for TranscodeError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for TranscodeError {}
+
+impl IntoResponse for TranscodeError {
+    fn into_response(self) -> Response {
+        (self.status, self.message).into_response()
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 struct FormatSpec {
@@ -73,31 +142,31 @@ impl TranscoderService {
     async fn run_transcode(
         &self,
         request: TranscodeRequest,
-        tx: &mpsc::Sender<Result<TranscodeChunk, Status>>,
-    ) -> Result<(), Status> {
+        tx: &ChunkSender,
+    ) -> Result<(), TranscodeError> {
         let spec = format_spec(&request.format)
-            .ok_or_else(|| Status::invalid_argument("unsupported transcode format"))?;
+            .ok_or_else(|| TranscodeError::bad_request("unsupported transcode format"))?;
         let bitrate = match request.bitrate_kbps {
             0 => 128,
             value => value.clamp(32, 320),
         };
         let (source, source_key) = if request.source_path.is_empty() {
             let key = Key::new(request.source_key.as_str())
-                .map_err(|error| Status::invalid_argument(error.to_string()))?;
+                .map_err(|error| TranscodeError::bad_request(error.to_string()))?;
             let source = self
                 .storage
                 .local_path(&key)
-                .ok_or_else(|| Status::invalid_argument("invalid source key"))?;
+                .ok_or_else(|| TranscodeError::bad_request("invalid source key"))?;
             (source, request.source_key.clone())
         } else {
             let staging = tokio::fs::canonicalize(&self.staging_dir)
                 .await
-                .map_err(|_| Status::failed_precondition("staging directory is unavailable"))?;
+                .map_err(|_| TranscodeError::unavailable("staging directory is unavailable"))?;
             let source = tokio::fs::canonicalize(&request.source_path)
                 .await
-                .map_err(|_| Status::not_found("staged source not found"))?;
+                .map_err(|_| TranscodeError::not_found("staged source not found"))?;
             if !source.starts_with(&staging) {
-                return Err(Status::permission_denied(
+                return Err(TranscodeError::forbidden(
                     "staged source is outside the staging directory",
                 ));
             }
@@ -105,10 +174,10 @@ impl TranscoderService {
         };
         let metadata = tokio::fs::metadata(&source)
             .await
-            .map_err(|_| Status::not_found("source file not found"))?;
+            .map_err(|_| TranscodeError::not_found("source file not found"))?;
 
         if !metadata.is_file() {
-            return Err(Status::not_found("source file not found"));
+            return Err(TranscodeError::not_found("source file not found"));
         }
 
         let cache_key = cache_key(&source, &source_key, spec, bitrate).await?;
@@ -121,7 +190,7 @@ impl TranscoderService {
         let result = if let Ok(metadata) = tokio::fs::metadata(&cache_path).await {
             if metadata.is_file() && metadata.len() > 0 {
                 metrics::counter!("mc_transcoder_cache_hits_total").increment(1);
-                stream_file(&cache_path, spec, tx).await
+                stream_file(&cache_path, tx).await
             } else {
                 self.transcode_to_cache(&source, &cache_path, spec, bitrate, tx)
                     .await
@@ -154,8 +223,8 @@ impl TranscoderService {
         cache_path: &Path,
         spec: FormatSpec,
         bitrate: u32,
-        tx: &mpsc::Sender<Result<TranscodeChunk, Status>>,
-    ) -> Result<(), Status> {
+        tx: &ChunkSender,
+    ) -> Result<(), TranscodeError> {
         let temporary = self.cache_dir.join(format!(
             ".{}.{}.tmp",
             cache_path
@@ -178,11 +247,11 @@ impl TranscoderService {
 
         let mut child = command
             .spawn()
-            .map_err(|error| Status::internal(format!("start ffmpeg: {error}")))?;
+            .map_err(|error| TranscodeError::internal(format!("start ffmpeg: {error}")))?;
         let mut stdout = child
             .stdout
             .take()
-            .ok_or_else(|| Status::internal("ffmpeg stdout is unavailable"))?;
+            .ok_or_else(|| TranscodeError::internal("ffmpeg stdout is unavailable"))?;
         let mut cache_file = tokio::fs::File::create(&temporary).await.ok();
         let mut cache_ok = cache_file.is_some();
         let mut buffer = vec![0_u8; CHUNK_SIZE];
@@ -193,7 +262,7 @@ impl TranscoderService {
             let read = stdout
                 .read(&mut buffer)
                 .await
-                .map_err(|error| Status::internal(format!("read ffmpeg output: {error}")))?;
+                .map_err(|error| TranscodeError::internal(format!("read ffmpeg output: {error}")))?;
 
             if read == 0 {
                 break;
@@ -210,10 +279,7 @@ impl TranscoderService {
             }
 
             if tx
-                .send(Ok(TranscodeChunk {
-                    data: buffer[..read].to_vec(),
-                    content_type: spec.content_type.to_owned(),
-                }))
+                .send(Ok(Bytes::copy_from_slice(&buffer[..read])))
                 .await
                 .is_err()
             {
@@ -236,11 +302,11 @@ impl TranscoderService {
         let status = child
             .wait()
             .await
-            .map_err(|error| Status::internal(format!("wait for ffmpeg: {error}")))?;
+            .map_err(|error| TranscodeError::internal(format!("wait for ffmpeg: {error}")))?;
 
         if !status.success() || !sent_any {
             let _ = tokio::fs::remove_file(&temporary).await;
-            return Err(Status::internal("ffmpeg failed to transcode the file"));
+            return Err(TranscodeError::internal("ffmpeg failed to transcode the file"));
         }
 
         if !cache_ok {
@@ -309,65 +375,71 @@ impl TranscoderService {
     }
 }
 
-#[tonic::async_trait]
-impl Transcoder for TranscoderService {
-    type TranscodeStream = ReceiverStream<Result<TranscodeChunk, Status>>;
-
-    async fn transcode(
-        &self,
-        request: Request<TranscodeRequest>,
-    ) -> Result<Response<Self::TranscodeStream>, Status> {
-        let (tx, rx) = mpsc::channel(8);
-        let service = self.clone();
-        let request = request.into_inner();
-        let permit = service
-            .limit
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|_| Status::unavailable("transcoder is shutting down"))?;
-        metrics::counter!(
-            "mc_transcoder_requests_total",
-            "format" => request.format.clone()
-        )
-        .increment(1);
-
-        tokio::spawn(async move {
-            let _permit = permit;
-            if let Err(error) = service.run_transcode(request, &tx).await {
-                let _ = tx.send(Err(error)).await;
-            }
-        });
-
-        Ok(Response::new(ReceiverStream::new(rx)))
-    }
+pub fn router(service: TranscoderService) -> Router {
+    Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .route("/transcode", post(transcode))
+        .with_state(service)
 }
 
-async fn stream_file(
-    path: &Path,
-    spec: FormatSpec,
-    tx: &mpsc::Sender<Result<TranscodeChunk, Status>>,
-) -> Result<(), Status> {
+async fn transcode(
+    State(service): State<TranscoderService>,
+    Json(request): Json<TranscodeRequest>,
+) -> Result<Response, TranscodeError> {
+    let spec = format_spec(&request.format)
+        .ok_or_else(|| TranscodeError::bad_request("unsupported transcode format"))?;
+    let permit = service
+        .limit
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|_| TranscodeError::unavailable("transcoder is shutting down"))?;
+    metrics::counter!(
+        "mc_transcoder_requests_total",
+        "format" => request.format.clone()
+    )
+    .increment(1);
+
+    let (tx, mut rx) = mpsc::channel(8);
+    tokio::spawn(async move {
+        let _permit = permit;
+        if let Err(error) = service.run_transcode(request, &tx).await {
+            let _ = tx.send(Err(error)).await;
+        }
+    });
+
+    let first = match rx.recv().await {
+        Some(Ok(chunk)) => chunk,
+        Some(Err(error)) => return Err(error),
+        None => return Err(TranscodeError::internal("transcode produced no output")),
+    };
+
+    let rest = stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|item| (item, rx))
+    });
+    let body = Body::from_stream(stream::iter([Ok(first)]).chain(rest));
+
+    Ok(([(header::CONTENT_TYPE, spec.content_type)], body).into_response())
+}
+
+async fn stream_file(path: &Path, tx: &ChunkSender) -> Result<(), TranscodeError> {
     let mut file = tokio::fs::File::open(path)
         .await
-        .map_err(|error| Status::internal(format!("open transcode cache: {error}")))?;
+        .map_err(|error| TranscodeError::internal(format!("open transcode cache: {error}")))?;
     let mut buffer = vec![0_u8; CHUNK_SIZE];
 
     loop {
         let read = file
             .read(&mut buffer)
             .await
-            .map_err(|error| Status::internal(format!("read transcode cache: {error}")))?;
+            .map_err(|error| TranscodeError::internal(format!("read transcode cache: {error}")))?;
 
         if read == 0 {
             return Ok(());
         }
 
         if tx
-            .send(Ok(TranscodeChunk {
-                data: buffer[..read].to_vec(),
-                content_type: spec.content_type.to_owned(),
-            }))
+            .send(Ok(Bytes::copy_from_slice(&buffer[..read])))
             .await
             .is_err()
         {
@@ -381,10 +453,10 @@ async fn cache_key(
     source_key: &str,
     spec: FormatSpec,
     bitrate: u32,
-) -> Result<String, Status> {
+) -> Result<String, TranscodeError> {
     let metadata = tokio::fs::metadata(source)
         .await
-        .map_err(|_| Status::not_found("source file not found"))?;
+        .map_err(|_| TranscodeError::not_found("source file not found"))?;
     let modified = metadata
         .modified()
         .ok()

@@ -11,16 +11,13 @@ anyhow = "1"
 axum = "0.8"
 blake3 = "1"
 figment = { version = "0.10", features = ["env"] }
+futures-util = "0.3"
 metrics = "0.24"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "fs", "io-util", "sync", "process"] }
-tokio-stream = { version = "0.1", features = ["net", "sync"] }
-tonic = "0.14"
-tonic-health = "0.14"
 tracing = "0.1"
 uuid = { version = "1", features = ["v7", "serde"] }
 
 mc-core = { workspace = true }
-mc-proto = { workspace = true }
 mc-storage = { workspace = true }
 mc-telemetry = { workspace = true, features = ["metrics"] }

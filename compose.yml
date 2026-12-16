@@ -39,7 +39,7 @@ services:
       MC_SCAN_ON_START: ${MC_SCAN_ON_START:-false}
       MC_SESSION_TTL_HOURS: ${MC_SESSION_TTL_HOURS:-720}
       MC_COOKIE_SECURE: ${MC_COOKIE_SECURE:-false}
-      MC_TRANSCODER_URL: ${MC_TRANSCODER_URL:-http://mc-transcoder:50051}
+      MC_TRANSCODER_URL: ${MC_TRANSCODER_URL:-http://mc-transcoder:8090}
       MC_MASTER_KEY: ${MC_MASTER_KEY:-}
       MC_STAGING_PATH: /staging
       MC_MAX_UPLOAD_BYTES: ${MC_MAX_UPLOAD_BYTES:-4294967296}
@@ -96,7 +96,7 @@ services:
       target: transcoder
     restart: unless-stopped
     environment:
-      MC_BIND_ADDR: 0.0.0.0:50051
+      MC_BIND_ADDR: 0.0.0.0:8090
       MC_LIBRARY_PATH: /library
       MC_STAGING_PATH: /staging
       MC_CACHE_DIR: /cache
