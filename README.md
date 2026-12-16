@@ -30,6 +30,25 @@ docker compose --env-file /opt/mymu/.env up -d --build
 
 Если администратор не создан, веб-клиент покажет экран первого запуска.
 
+## CI/CD
+
+Всё выполняет self-hosted раннер GitHub Actions на сервере с Docker (`.github/workflows/ci.yml`):
+
+- на PR и в `main`: `cargo fmt`, `clippy`, тесты, сборка веба и проверка compose; Rust и Node работают в контейнерах, кэш cargo и npm лежит в Docker-томах `mymu-*`;
+- после зелёных проверок в `main`: `scripts/deploy.sh` собирает образы и поднимает стек (`docker compose up -d --build --wait`), неизменившиеся слои берутся из кэша.
+
+`deploy.sh` хранит состояние в `MYMU_DIR` (по умолчанию `~/mymu` пользователя раннера): `.env`, `secrets.env` со сгенерированными `POSTGRES_PASSWORD` и `MC_MASTER_KEY`, `library/`. Если задан домен, сертификат Let's Encrypt выпускается автоматически, когда A-запись указывает на сервер; до этого стек работает по HTTP.
+
+Настройки репозитория:
+
+| Что | Где | Зачем |
+| --- | --- | --- |
+| `MC_ADMIN_PASSWORD` | Secrets | пароль администратора `admin`, обязателен |
+| `MC_DOMAIN` | Variables | домен, по умолчанию `mymu.imtrim.dev` |
+| `MC_EMAIL` | Variables | почта для Let's Encrypt, необязательна |
+| `MC_TRANSCODE_MODE` | Variables | `on_demand` или `on_upload` |
+| `MYMU_DIR` | Variables | каталог состояния на сервере |
+
 ## Режимы доступа
 
 - **За reverse proxy на хосте**: `MC_TLS=off`, `HTTP_PORT=127.0.0.1:8082`, `MC_COOKIE_SECURE=true`, `MC_TRUSTED_PROXIES=172.16.0.0/12`. Прокси передаёт `X-Forwarded-For` и `X-Forwarded-Proto`.

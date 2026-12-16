@@ -1,0 +1,92 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  rust:
+    runs-on: self-hosted
+    container:
+      image: rust:1-bookworm
+      volumes:
+        - mymu-cargo-registry:/usr/local/cargo/registry
+        - mymu-cargo-git:/usr/local/cargo/git
+        - mymu-cargo-target:/cache/target
+    env:
+      CARGO_TARGET_DIR: /cache/target
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cargo-lock
+          path: Cargo.lock
+          retention-days: 7
+
+  web:
+    runs-on: self-hosted
+    container:
+      image: node:22-bookworm-slim
+      volumes:
+        - mymu-npm-cache:/root/.npm
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm run build
+
+  compose:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose
+        run: |
+          docker compose -f compose.yml --env-file .env.example config -q
+          docker compose -f compose.yml -f compose.tls.yml --env-file .env.example config -q
+          sh -n scripts/deploy.sh scripts/backup.sh scripts/restore.sh
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [rust, web, compose]
+    runs-on: self-hosted
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the stack
+        run: sh scripts/deploy.sh
+        env:
+          MYMU_DIR: ${{ vars.MYMU_DIR }}
+          MC_DOMAIN: ${{ vars.MC_DOMAIN || 'mymu.imtrim.dev' }}
+          MC_EMAIL: ${{ vars.MC_EMAIL }}
+          MC_TRANSCODE_MODE: ${{ vars.MC_TRANSCODE_MODE || 'on_demand' }}
+          MC_ADMIN_PASSWORD: ${{ secrets.MC_ADMIN_PASSWORD }}
+      - name: Smoke check
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsSLk -o /dev/null http://127.0.0.1/readyz; then
+              echo "ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::/readyz did not answer"
+          exit 1
