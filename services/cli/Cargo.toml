@@ -1,0 +1,13 @@
+[package]
+name = "mc-cli"
+description = "Command line installer and administrator for Music Cloud"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+mc-auth = { workspace = true }
+mc-core = { workspace = true }

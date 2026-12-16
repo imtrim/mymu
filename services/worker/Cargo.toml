@@ -1,0 +1,31 @@
+[package]
+name = "mc-worker"
+description = "Background worker for Music Cloud: scans, imports and tag writes"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+bytes = "1"
+figment = { version = "0.10", features = ["env"] }
+futures-util = "0.3"
+metrics = "0.24"
+notify = "8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "fs", "io-util", "sync", "process"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v7", "serde"] }
+
+mc-core = { workspace = true }
+mc-crypto = { workspace = true }
+mc-db = { workspace = true }
+mc-jobs = { workspace = true }
+mc-media = { workspace = true }
+mc-runtime = { workspace = true }
+mc-scanner = { workspace = true }
+mc-storage = { workspace = true }
+mc-telemetry = { workspace = true, features = ["metrics"] }
