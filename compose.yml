@@ -17,7 +17,10 @@ services:
       retries: 12
 
   mc-api:
-    image: ${MC_IMAGE_PREFIX:-ghcr.io/imtrim/mymu}/api:${MC_TAG:-v0.7.0}
+    image: mymu/api:local
+    build:
+      context: .
+      target: api
     restart: unless-stopped
     environment:
       MC_BIND_ADDR: 0.0.0.0:8080
@@ -44,7 +47,7 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - ${MC_LIBRARY_PATH:-./library}:/library
+      - ${MC_LIBRARY_PATH:?MC_LIBRARY_PATH is required}:/library
       - staging:/staging
     user: "${MC_UID:-65534}:${MC_GID:-65534}"
     healthcheck:
@@ -55,7 +58,10 @@ services:
       start_period: 15s
 
   mc-worker:
-    image: ${MC_IMAGE_PREFIX:-ghcr.io/imtrim/mymu}/worker:${MC_TAG:-v0.7.0}
+    image: mymu/worker:local
+    build:
+      context: .
+      target: worker
     restart: unless-stopped
     environment:
       MC_DATABASE_URL: postgres://musiccloud:${POSTGRES_PASSWORD}@postgres:5432/musiccloud
@@ -74,7 +80,7 @@ services:
       mc-api:
         condition: service_healthy
     volumes:
-      - ${MC_LIBRARY_PATH:-./library}:/library
+      - ${MC_LIBRARY_PATH:?MC_LIBRARY_PATH is required}:/library
     user: "${MC_UID:-65534}:${MC_GID:-65534}"
     healthcheck:
       test: ["CMD", "/usr/local/bin/mc-worker", "healthcheck"]
@@ -84,7 +90,10 @@ services:
       start_period: 15s
 
   mc-transcoder:
-    image: ${MC_IMAGE_PREFIX:-ghcr.io/imtrim/mymu}/transcoder:${MC_TAG:-v0.7.0}
+    image: mymu/transcoder:local
+    build:
+      context: .
+      target: transcoder
     restart: unless-stopped
     environment:
       MC_BIND_ADDR: 0.0.0.0:50051
@@ -97,7 +106,7 @@ services:
       MC_LOG_JSON: "true"
       MC_LOG_FILTER: ${MC_LOG_FILTER:-info}
     volumes:
-      - ${MC_LIBRARY_PATH:-./library}:/library:ro
+      - ${MC_LIBRARY_PATH:?MC_LIBRARY_PATH is required}:/library:ro
       - staging:/staging
       - cache-transcode:/cache
     healthcheck:
@@ -108,7 +117,9 @@ services:
       start_period: 10s
 
   nginx:
-    image: ${MC_IMAGE_PREFIX:-ghcr.io/imtrim/mymu}/web:${MC_TAG:-v0.7.0}
+    image: mymu/web:local
+    build:
+      context: web
     restart: unless-stopped
     environment:
       MC_DOMAIN: ${MC_DOMAIN:-_}
@@ -120,7 +131,7 @@ services:
       mc-api:
         condition: service_healthy
     volumes:
-      - ${MC_LIBRARY_PATH:-./library}:/library:ro
+      - ${MC_LIBRARY_PATH:?MC_LIBRARY_PATH is required}:/library:ro
       - certbot-www:/var/www/certbot:ro
       - certbot-certs:/etc/letsencrypt:ro
     healthcheck:

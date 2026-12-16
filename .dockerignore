@@ -2,5 +2,5 @@
 .github
 target
 web
-deploy
 **/node_modules
+scripts

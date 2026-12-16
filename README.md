@@ -11,79 +11,31 @@ Self-hosted музыкальный сервер: веб-плеер, Subsonic API
 | `services/api` | `mc-api`: HTTP API, Subsonic `/rest`, загрузки `/tus`, стриминг |
 | `services/worker` | `mc-worker`: автоскан, inotify, импорт загрузок, запись тегов и обложек |
 | `services/transcoder` | `mc-transcoder`: gRPC-транскодер на ffmpeg с дисковым кэшем |
-| `services/cli` | `mc-cli`: установка, обновление, администраторы, бэкап, диагностика |
-| `web/` | SPA на React и nginx-образ со статикой |
-| `deploy/` | `compose.yml`, `.env.example`, скрипты бэкапа и offline-бандла |
-| `Dockerfile` | образы `api`, `worker`, `transcoder` из одного воркспейса |
+| `web/` | SPA на React и nginx со статикой |
+| `Dockerfile` | образы api, worker и transcoder из одного воркспейса |
+| `compose.yml` | весь стек, образы собираются из исходников |
+| `scripts/` | бэкап и восстановление |
 
-Все компоненты входят в стек всегда: worker, транскодер и редактор тегов не отключаются.
+Все компоненты входят в стек всегда.
 
-## Образы
-
-```
-ghcr.io/imtrim/mymu/api:<tag>
-ghcr.io/imtrim/mymu/worker:<tag>
-ghcr.io/imtrim/mymu/transcoder:<tag>
-ghcr.io/imtrim/mymu/web:<tag>
-```
-
-Сборка локально:
+## Запуск
 
 ```bash
-docker build --target api -t mymu/api:dev .
-docker build --target worker -t mymu/worker:dev .
-docker build --target transcoder -t mymu/transcoder:dev .
-docker build -t mymu/web:dev web
+cp .env.example /opt/mymu/.env
+docker compose --env-file /opt/mymu/.env up -d --build
 ```
 
-## Установка
+Минимум в `.env`: `POSTGRES_PASSWORD`, `MC_ADMIN_PASSWORD`, абсолютный `MC_LIBRARY_PATH`. Библиотека должна быть доступна на запись `MC_UID:MC_GID` (по умолчанию `65534:65534`).
 
-```bash
-mc-cli --dir /opt/music-cloud install --library /srv/music-cloud/library
-```
-
-Или вручную:
-
-```bash
-cd deploy
-cp .env.example .env
-docker compose --env-file .env up -d
-```
-
-Минимум в `.env`: `POSTGRES_PASSWORD`, `MC_ADMIN_PASSWORD`, `MC_LIBRARY_PATH`. Библиотека должна быть доступна на запись `MC_UID:MC_GID` (по умолчанию `65534:65534`).
+`--build` пересобирает только изменившееся: слои и кэш cargo/npm переиспользуются.
 
 Если администратор не создан, веб-клиент покажет экран первого запуска.
 
 ## Режимы доступа
 
 - **За reverse proxy на хосте**: `MC_TLS=off`, `HTTP_PORT=127.0.0.1:8082`, `MC_COOKIE_SECURE=true`, `MC_TRUSTED_PROXIES=172.16.0.0/12`. Прокси передаёт `X-Forwarded-For` и `X-Forwarded-Proto`.
-- **Свой TLS (`tls`)**: `MC_DOMAIN`, `MC_EMAIL`, сертификат через certbot, затем `MC_TLS=on`. Порт 443 публикуется из `compose.tls.yml`; `mc-cli` подключает его сам.
-- **Домашний (`home`)**: Cloudflare Tunnel, `CLOUDFLARE_TUNNEL_TOKEN` в `.env`.
-
-```bash
-mc-cli --dir /opt/music-cloud profiles enable home
-```
-
-## Обновление
-
-```bash
-mc-cli --dir /opt/music-cloud update --tag v0.7.0
-```
-
-`update` переписывает `compose.yml` из бинаря, чистит устаревшие профили в `.env` и удаляет контейнеры, которых больше нет в стеке.
-
-## CLI
-
-```bash
-mc-cli --dir /opt/music-cloud admin create --username admin --password '...'
-mc-cli --dir /opt/music-cloud admin reset-password --username admin --password '...'
-mc-cli --dir /opt/music-cloud migrate
-mc-cli --dir /opt/music-cloud export --output backup.sql
-mc-cli --dir /opt/music-cloud import --file backup.sql
-mc-cli --dir /opt/music-cloud doctor
-```
-
-`install --no-docker` пишет `music-cloud.env` и systemd-юниты для api, worker и транскодера.
+- **Свой TLS**: `MC_DOMAIN`, `MC_EMAIL`, сертификат через certbot (`COMPOSE_PROFILES=tls`), затем `MC_TLS=on` и запуск с `-f compose.yml -f compose.tls.yml`.
+- **Cloudflare Tunnel**: `COMPOSE_PROFILES=home`, `CLOUDFLARE_TUNNEL_TOKEN`, `MC_COOKIE_SECURE=true`.
 
 ## S3
 
@@ -103,6 +55,9 @@ URL `https://<домен>/rest`, логин пользователя mymu, па�
 
 ## Бэкап
 
-- База: `mc-cli export` или `deploy/scripts/backup.sh`.
-- Библиотека: каталог `MC_LIBRARY_PATH`.
-- Секреты: `.env` (`POSTGRES_PASSWORD`, `MC_MASTER_KEY`).
+```bash
+COMPOSE_ENV=/opt/mymu/.env MC_LIBRARY_PATH=/srv/music ./scripts/backup.sh /srv/backups
+./scripts/restore.sh /srv/backups/db-....sql.gz
+```
+
+Секреты (`POSTGRES_PASSWORD`, `MC_MASTER_KEY`) лежат только в `.env`, храните его отдельно.
