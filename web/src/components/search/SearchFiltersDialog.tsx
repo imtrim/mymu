@@ -206,7 +206,7 @@ function Toggles({
               "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm transition active:scale-95",
               on
                 ? "border-transparent bg-foreground text-background"
-                : "border-border/70 bg-transparent text-foreground hover:bg-foreground/[0.06]",
+                : "border-border/70 bg-transparent text-foreground hover:bg-foreground/6",
             )}
           >
             {on && <Check className="h-3.5 w-3.5" />}
@@ -282,7 +282,7 @@ function ValuePicker({
     <div className="space-y-1.5">
       <div className="mc-field flex h-auto min-h-10 flex-wrap items-center gap-1.5 py-1.5 focus-within:border-foreground focus-within:ring-2 focus-within:ring-foreground/15 md:h-auto">
         {values.map((value) => (
-          <span key={value} className="inline-flex max-w-full items-center gap-1 rounded-lg bg-foreground/[0.09] py-0.5 pl-2 pr-1 text-[13px]">
+          <span key={value} className="inline-flex max-w-full items-center gap-1 rounded-lg bg-foreground/9 py-0.5 pl-2 pr-1 text-[13px]">
             <span className="truncate font-medium">{value}</span>
             <button
               type="button"
@@ -308,7 +308,7 @@ function ValuePicker({
             }
           }}
           placeholder={values.length > 0 ? "" : placeholder}
-          className="h-7 min-w-[8rem] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+          className="h-7 min-w-32 flex-1 bg-transparent text-base outline-hidden placeholder:text-muted-foreground sm:text-sm"
         />
       </div>
       {focused && options.length > 0 && (
@@ -319,7 +319,7 @@ function ValuePicker({
               type="button"
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => add(option.value)}
-              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-foreground/[0.06]"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-foreground/6"
             >
               {option.image && (
                 <img

@@ -252,7 +252,7 @@ export function LibraryPage() {
                 onClick={() => setLayout("grid")}
                 className={cn(
                   "rounded-full p-1.5 text-muted-foreground",
-                  layout === "grid" && "bg-background text-foreground shadow-sm",
+                  layout === "grid" && "bg-background text-foreground shadow-xs",
                 )}
                 aria-label="Grid"
               >
@@ -263,7 +263,7 @@ export function LibraryPage() {
                 onClick={() => setLayout("list")}
                 className={cn(
                   "rounded-full p-1.5 text-muted-foreground",
-                  layout === "list" && "bg-background text-foreground shadow-sm",
+                  layout === "list" && "bg-background text-foreground shadow-xs",
                 )}
                 aria-label="List"
               >

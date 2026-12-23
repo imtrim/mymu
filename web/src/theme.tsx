@@ -103,7 +103,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       title={`${label}. Switch`}
       aria-label={`${label}. Switch theme`}
       className={cn(
-        "inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
         className,
       )}
     >

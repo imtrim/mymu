@@ -87,9 +87,9 @@ export function Dialog({
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[110] flex items-end justify-center p-0 sm:items-center sm:p-6">
+    <div className="fixed inset-0 z-110 flex items-end justify-center p-0 sm:items-center sm:p-6">
       <div
-        className="absolute inset-0 bg-black/55 backdrop-blur-sm animate-fade-in"
+        className="absolute inset-0 bg-black/55 backdrop-blur-xs animate-fade-in"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -101,7 +101,7 @@ export function Dialog({
         aria-labelledby={title ? titleId : undefined}
         aria-describedby={description ? descriptionId : undefined}
         className={cn(
-          "relative z-10 max-h-[92dvh] w-full overflow-y-auto outline-none rounded-t-[28px] border border-border/60 bg-popover p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl animate-slide-up sm:rounded-2xl sm:pb-5 sm:animate-sheet-in",
+          "relative z-10 max-h-[92dvh] w-full overflow-y-auto outline-hidden rounded-t-[28px] border border-border/60 bg-popover p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl animate-slide-up sm:rounded-2xl sm:pb-5 sm:animate-sheet-in",
           size === "sm" && "sm:max-w-sm",
           size === "md" && "sm:max-w-lg",
           size === "lg" && "sm:max-w-2xl",

@@ -279,7 +279,7 @@ export function UploadPage() {
                     "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm transition active:scale-95",
                     on
                       ? "border-transparent bg-foreground text-background"
-                      : "border-border/70 text-foreground hover:bg-foreground/[0.06]",
+                      : "border-border/70 text-foreground hover:bg-foreground/6",
                   )}
                 >
                   {on && <Check className="h-3.5 w-3.5" />}

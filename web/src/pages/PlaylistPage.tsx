@@ -362,7 +362,7 @@ export function PlaylistPage() {
             rows={3}
             className="mc-field min-h-20 resize-none py-2"
           />
-          <label className="flex items-center justify-between gap-3 rounded-xl bg-foreground/[0.05] px-3 py-3 text-sm">
+          <label className="flex items-center justify-between gap-3 rounded-xl bg-foreground/5 px-3 py-3 text-sm">
             <span>
               Public playlist
               <span className="block text-xs text-muted-foreground">Visible to everyone on this server</span>

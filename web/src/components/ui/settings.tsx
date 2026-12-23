@@ -101,7 +101,7 @@ export function SettingsRow({
         type="button"
         onClick={onClick}
         disabled={disabled}
-        className={cn(className, "transition-colors hover:bg-foreground/[0.04] active:bg-foreground/[0.07] disabled:opacity-50")}
+        className={cn(className, "transition-colors hover:bg-foreground/4 active:bg-foreground/[0.07] disabled:opacity-50")}
       >
         {content}
       </button>
@@ -128,7 +128,7 @@ export function Segmented<T extends string>({
     <div className="relative grid rounded-xl bg-foreground/[0.07] p-1" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
       <span
         aria-hidden="true"
-        className="absolute bottom-1 top-1 rounded-lg bg-background shadow-sm transition-[left] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+        className="absolute bottom-1 top-1 rounded-lg bg-background shadow-xs transition-[left] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
         style={{ width: `calc((100% - 0.5rem) / ${items.length})`, left: `calc(0.25rem + (100% - 0.5rem) * ${index} / ${items.length})` }}
       />
       {items.map((item) => {

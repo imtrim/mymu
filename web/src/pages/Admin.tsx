@@ -783,7 +783,7 @@ export function AdminPage() {
                 leading={
                   <span
                     className={cn(
-                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground/[0.08] text-sm font-semibold",
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground/8 text-sm font-semibold",
                       !item.is_active && "opacity-50",
                     )}
                   >
@@ -978,7 +978,7 @@ export function AdminPage() {
               className="font-mono"
             />
           </Field>
-          <div className="flex items-center justify-between gap-4 rounded-xl bg-foreground/[0.05] px-4 py-3">
+          <div className="flex items-center justify-between gap-4 rounded-xl bg-foreground/5 px-4 py-3">
             <div>
               <p className="text-sm font-medium">Available to everyone</p>
               <p className="text-xs text-muted-foreground">Any user on the server can listen.</p>

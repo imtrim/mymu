@@ -397,7 +397,7 @@ export function Player() {
           <button
             type="button"
             onClick={() => setExpanded({})}
-            className="flex w-64 min-w-0 flex-none items-center gap-3 rounded-2xl p-1.5 text-left transition-colors hover:bg-foreground/[0.06]"
+            className="flex w-64 min-w-0 flex-none items-center gap-3 rounded-2xl p-1.5 text-left transition-colors hover:bg-foreground/6"
           >
             <Artwork
               size={96}
@@ -516,7 +516,7 @@ export function Player() {
             </div>
             {served && served.trackId === track?.id && !served.ready && (
               <span
-                className="hidden whitespace-nowrap rounded-md bg-foreground/[0.06] px-2 py-1 text-[11px] text-muted-foreground xl:inline"
+                className="hidden whitespace-nowrap rounded-md bg-foreground/6 px-2 py-1 text-[11px] text-muted-foreground xl:inline"
                 title={`${qualityLabel(served.quality)} for this track is still being prepared on the server. Playing the original for now.`}
               >
                 Original · {qualityLabel(served.quality)} soon

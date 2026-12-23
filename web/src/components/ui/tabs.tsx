@@ -35,7 +35,7 @@ export function Tabs({
               className={cn(
                 "relative flex-1 shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors md:-mb-px md:flex-none md:rounded-none md:border-b-2 md:px-3 md:py-2 md:text-sm md:font-normal",
                 active
-                  ? "bg-background text-foreground shadow-sm md:border-foreground md:bg-transparent md:font-medium md:shadow-none"
+                  ? "bg-background text-foreground shadow-xs md:border-foreground md:bg-transparent md:font-medium md:shadow-none"
                   : "text-muted-foreground hover:text-foreground md:border-transparent",
               )}
             >

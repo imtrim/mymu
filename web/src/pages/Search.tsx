@@ -82,7 +82,7 @@ export function SearchPage() {
                 className="mc-surface relative flex h-[88px] flex-col justify-between overflow-hidden p-3.5 transition-transform duration-200 active:scale-[0.97]"
               >
                 <span
-                  className="pointer-events-none absolute -right-2 -top-4 select-none text-[72px] font-black leading-none text-foreground/[0.06]"
+                  className="pointer-events-none absolute -right-2 -top-4 select-none text-[72px] font-black leading-none text-foreground/6"
                   aria-hidden="true"
                 >
                   {genre.name.slice(0, 1).toUpperCase()}

@@ -6,10 +6,10 @@ type Tone = "neutral" | "success" | "warning" | "danger" | "info";
 
 const tones: Record<Tone, string> = {
   neutral: "bg-foreground/[0.07] text-muted-foreground",
-  success: "bg-emerald-500/[0.12] text-emerald-700 dark:text-emerald-400",
+  success: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400",
   warning: "bg-amber-500/[0.14] text-amber-700 dark:text-amber-400",
-  danger: "bg-destructive/[0.12] text-destructive",
-  info: "bg-sky-500/[0.12] text-sky-700 dark:text-sky-400",
+  danger: "bg-destructive/12 text-destructive",
+  info: "bg-sky-500/12 text-sky-700 dark:text-sky-400",
 };
 
 const dots: Record<Tone, string> = {

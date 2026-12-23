@@ -376,7 +376,7 @@ export function SearchBox({
       <div
         onClick={() => input.current?.focus()}
         className={cn(
-          "flex min-h-10 w-full cursor-text flex-wrap items-center gap-1.5 rounded-full border border-transparent bg-foreground/[0.06] py-1.5 pl-10 pr-3 text-sm transition focus-within:border-foreground/20 focus-within:bg-background focus-within:ring-4 focus-within:ring-foreground/5",
+          "flex min-h-10 w-full cursor-text flex-wrap items-center gap-1.5 rounded-full border border-transparent bg-foreground/6 py-1.5 pl-10 pr-3 text-sm transition focus-within:border-foreground/20 focus-within:bg-background focus-within:ring-4 focus-within:ring-foreground/5",
           state.filters.length > 0 && "rounded-2xl",
           fieldClassName,
         )}
@@ -486,7 +486,7 @@ export function SearchBox({
               removeFilter(state.filters[state.filters.length - 1]);
             }
           }}
-          className="h-7 min-w-[6rem] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm [&::-webkit-search-cancel-button]:hidden"
+          className="h-7 min-w-24 flex-1 bg-transparent text-base outline-hidden placeholder:text-muted-foreground md:text-sm [&::-webkit-search-cancel-button]:hidden"
         />
         {!isEmpty(state) ? (
           <button
@@ -505,7 +505,7 @@ export function SearchBox({
           </button>
         ) : (
           shortcut && (
-            <kbd className="pointer-events-none hidden rounded-md bg-foreground/[0.06] px-1.5 py-0.5 text-[10px] text-muted-foreground sm:block">
+            <kbd className="pointer-events-none hidden rounded-md bg-foreground/6 px-1.5 py-0.5 text-[10px] text-muted-foreground sm:block">
               {shortcut}
             </kbd>
           )
@@ -659,7 +659,7 @@ function Row({
       onPointerMove={() => onHover(index)}
       className={cn(
         "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors",
-        active ? "bg-foreground/[0.08]" : "hover:bg-foreground/[0.05]",
+        active ? "bg-foreground/8" : "hover:bg-foreground/5",
       )}
     >
       {item.checked !== undefined && (
@@ -756,7 +756,7 @@ export function FilterChip({
     <span
       title={`${label}: ${text}`}
       className={cn(
-        "inline-flex min-w-0 max-w-full items-center gap-1 rounded-lg bg-foreground/[0.09] text-foreground",
+        "inline-flex min-w-0 max-w-full items-center gap-1 rounded-lg bg-foreground/9 text-foreground",
         small ? "px-1.5 py-0.5 text-xs" : "py-0.5 pl-2 pr-1 text-[13px]",
       )}
     >
