@@ -46,6 +46,7 @@ pub struct S3Storage {
 
 impl S3Storage {
     pub fn new(id: StorageId, config: &S3Config) -> Result<Self> {
+        #[allow(deprecated)]
         rustls::crypto::ring::default_provider()
             .install_default()
             .ok();
