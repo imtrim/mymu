@@ -29,7 +29,7 @@ bytes = "1"
 futures-util = "0.3"
 hex = "0.4"
 lofty = "0.25"
-metrics = "0.24"
+metrics = "0.25"
 metrics-exporter-prometheus = "0.18"
 opendal-http-transport-reqwest = { version = "0.59", default-features = false, features = ["rustls-no-provider"] }
 opendal = { version = "0.59", default-features = false, features = ["services-s3", "executors-tokio", "http-transport-reqwest-rustls-no-provider", "layers-concurrent-limit", "layers-retry", "layers-timeout"] }
