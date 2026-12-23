@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   changes:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     outputs:
       rust: ${{ steps.diff.outputs.rust }}
       web: ${{ steps.diff.outputs.web }}
@@ -53,23 +53,15 @@ jobs:
   rust:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     container:
       image: rust:1.100.1-bookworm
-      volumes:
-        - mymu-cargo-registry:/usr/local/cargo/registry
-        - mymu-cargo-git:/usr/local/cargo/git
-        - mymu-cargo-target:/cache/target
     env:
-      CARGO_TARGET_DIR: /cache/target
       CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@v5
-      - name: Keep mtimes of unchanged sources
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          sh scripts/keep-mtimes.sh /cache/target/.mymu-mtimes
       - run: rustup component add rustfmt clippy
+      - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo fmt --all -- --check
@@ -84,21 +76,22 @@ jobs:
   web:
     needs: changes
     if: needs.changes.outputs.web == 'true'
-    runs-on: self-hosted
-    container:
-      image: node:22-bookworm-slim
-      volumes:
-        - mymu-npm-cache:/root/.npm
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: web
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
 
   compose:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - name: Validate compose
@@ -125,7 +118,7 @@ jobs:
         run: sh scripts/deploy.sh
         env:
           MYMU_DIR: ${{ vars.MYMU_DIR }}
-          MC_DOMAIN: ${{ vars.MC_DOMAIN || 'mymu.imtrim.dev' }}
+          MC_DOMAIN: ${{ vars.MC_DOMAIN }}
           MC_EMAIL: ${{ vars.MC_EMAIL }}
           MC_TRANSCODE_MODE: ${{ vars.MC_TRANSCODE_MODE || 'on_demand' }}
           MC_ADMIN_PASSWORD: ${{ secrets.MC_ADMIN_PASSWORD }}
