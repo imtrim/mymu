@@ -1,0 +1,36 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please remove passwords, tokens, domains and IP addresses from text, logs and screenshots.
+        For vulnerabilities use [private reporting](https://github.com/imtrim/mymu/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: For example `docker compose logs --tail 100 mc-api mc-worker`.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: mymu version
+      description: "`MYMU_VERSION` from `.env`, the image tag, or the commit when built from source."
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Server, browser or Subsonic app
+      placeholder: Debian 13, Docker 28, Firefox 140
+    validations:
+      required: true

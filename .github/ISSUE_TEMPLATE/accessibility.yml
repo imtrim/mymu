@@ -1,0 +1,27 @@
+name: Accessibility problem
+description: Something is hard or impossible to use
+labels: [accessibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You do not have to explain why you need it. Please remove passwords, domains and IP addresses.
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What were you trying to do, and what got in the way
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Browser or app, system and assistive technology
+      placeholder: Firefox 140, Windows 11, NVDA
+  - type: input
+    id: version
+    attributes:
+      label: mymu version
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help

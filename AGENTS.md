@@ -16,7 +16,7 @@ Background jobs go through NATS JetStream; Postgres holds data only. Everything 
 
 ## Architecture rules
 
-- Docker only: no CLI tool, no systemd units, no published images.
+- Docker only: no CLI tool and no systemd units. Images reach ghcr.io only through the release workflow.
 - No gRPC/protobuf, no monitoring stack, no job queue in Postgres.
 - A crate used by only one service lives inside that service as a module, not in `crates/`.
 - The API never scans the library; it only queues a job for the worker.
@@ -44,6 +44,7 @@ Development is trunk-based:
 - Hide unfinished work: keep it out of the interface or behind a setting.
 - Delete the branch when its work is merged or dropped, locally and on GitHub.
 - Never force-push or rewrite `main`.
+- A release is a `vX.Y.Z` tag on `main` after the version in `Cargo.toml` and `web/package.json` is bumped and `CHANGELOG.md` has a `## [X.Y.Z] - date` section; `.github/workflows/release.yml` builds the images and the GitHub release.
 
 ## Commits and pull requests
 
@@ -51,6 +52,7 @@ Development is trunk-based:
 - One pull request solves one problem. Put unrelated fixes in another one.
 - Pull requests are squashed, and the title becomes the commit message, so it follows the same format.
 - Describe what changed, why, and how it was checked.
+- Add user-visible changes to the `Unreleased` section of `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)).
 - Do not merge pull requests or change repository settings. Only the maintainer does that.
 - Never commit secrets. GitHub Actions secrets and variables are set by the maintainer only.
 - Bots and CI commit with an address like `name@host.invalid`, never `@users.noreply.github.com`.
