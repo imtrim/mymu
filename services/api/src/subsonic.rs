@@ -436,7 +436,7 @@ async fn get_album_list2_inner(
                 .then_with(|| left.year.cmp(&right.year))
                 .then_with(|| left.title.to_lowercase().cmp(&right.title.to_lowercase()))
         }),
-        "random" => albums.shuffle(&mut rand::thread_rng()),
+        "random" => albums.shuffle(&mut rand::rng()),
         _ => albums.sort_by_key(|album| album.title.to_lowercase()),
     }
 
@@ -494,7 +494,7 @@ async fn get_album_list_inner(
                 .then_with(|| left.year.cmp(&right.year))
                 .then_with(|| left.title.to_lowercase().cmp(&right.title.to_lowercase()))
         }),
-        "random" => albums.shuffle(&mut rand::thread_rng()),
+        "random" => albums.shuffle(&mut rand::rng()),
         _ => albums.sort_by_key(|album| album.title.to_lowercase()),
     }
 
