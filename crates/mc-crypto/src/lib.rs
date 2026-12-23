@@ -3,7 +3,8 @@ use base64::Engine;
 use chacha20poly1305::aead::{Aead, KeyInit};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use mc_core::{CoreError, Result};
-use rand::RngCore;
+use rand::rngs::SysRng;
+use rand::TryRng;
 
 const KEY_LEN: usize = 32;
 const NONCE_LEN: usize = 24;
@@ -37,7 +38,9 @@ impl MasterKey {
     #[must_use]
     pub fn generate() -> Self {
         let mut key = [0_u8; KEY_LEN];
-        rand::rngs::OsRng.fill_bytes(&mut key);
+        SysRng
+            .try_fill_bytes(&mut key)
+            .expect("system random number generator");
         Self(key)
     }
 
@@ -45,7 +48,9 @@ impl MasterKey {
         let cipher = XChaCha20Poly1305::new_from_slice(&self.0)
             .map_err(|error| CoreError::Internal(format!("cipher init: {error}")))?;
         let mut nonce_bytes = [0_u8; NONCE_LEN];
-        rand::rngs::OsRng.fill_bytes(&mut nonce_bytes);
+        SysRng
+            .try_fill_bytes(&mut nonce_bytes)
+            .map_err(|error| CoreError::Internal(format!("random nonce: {error}")))?;
         let nonce = XNonce::try_from(&nonce_bytes[..])
             .map_err(|_| CoreError::Internal("invalid nonce length".to_owned()))?;
 

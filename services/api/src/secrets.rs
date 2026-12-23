@@ -3,7 +3,8 @@ use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::Argon2;
 use mc_core::{CoreError, Result};
 use md5::{Digest, Md5};
-use rand::RngCore;
+use rand::rngs::SysRng;
+use rand::TryRng;
 
 pub const SESSION_COOKIE: &str = "mc_session";
 
@@ -26,14 +27,18 @@ pub fn verify_password(hash: &str, password: &str) -> Result<bool> {
 #[must_use]
 pub fn generate_token() -> String {
     let mut bytes = [0_u8; 32];
-    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    SysRng
+        .try_fill_bytes(&mut bytes)
+        .expect("system random number generator");
     hex::encode(bytes)
 }
 
 #[must_use]
 pub fn generate_secret() -> String {
     let mut bytes = [0_u8; 16];
-    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    SysRng
+        .try_fill_bytes(&mut bytes)
+        .expect("system random number generator");
     hex::encode(bytes)
 }
 

@@ -34,7 +34,7 @@ metrics-exporter-prometheus = "0.19"
 opendal-http-transport-reqwest = { version = "0.60", default-features = false, features = ["rustls-no-provider"] }
 opendal = { version = "0.60", default-features = false, features = ["services-s3", "executors-tokio", "http-transport-reqwest-rustls-no-provider", "layers-concurrent-limit", "layers-retry", "layers-timeout"] }
 md-5 = "0.11"
-rand = "0.8"
+rand = "0.10"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
