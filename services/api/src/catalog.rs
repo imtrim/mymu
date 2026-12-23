@@ -84,7 +84,6 @@ pub struct ArtworkQuery {
 #[derive(Debug, serde::Serialize)]
 pub struct LyricsResponse {
     pub source: &'static str,
-    /// `lyrics` is LRC with line timestamps.
     pub synced: bool,
     pub instrumental: bool,
     pub lyrics: Option<String>,
@@ -325,8 +324,6 @@ pub async fn artist_artwork(
     artwork_response(&state, &headers, artwork, size).await
 }
 
-/// Queues a photo lookup for one artist; the found photo replaces the
-/// current one, even one set by hand, since someone asked for it.
 pub async fn find_artist_artwork(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -452,8 +449,6 @@ pub async fn track_lyrics(
         }));
     }
 
-    // Plain or missing lyrics: ask LRCLIB for a synced version, unless it
-    // recently had nothing better for this track.
     if !lyrics_recently_missed(&state, track.id) {
         match fetch_lrclib(&track).await {
             Some(found) if found.synced || (stored.is_none() && found.lyrics.is_some()) => {
@@ -519,7 +514,6 @@ fn remember_lyrics_miss(state: &AppState, track_id: Uuid) {
     }
 }
 
-/// True when the text contains LRC line timestamps such as `[01:23.45]`.
 fn is_synced_lyrics(text: &str) -> bool {
     text.lines().any(|line| {
         let Some(rest) = line.trim_start().strip_prefix('[') else {
@@ -559,9 +553,6 @@ fn non_empty(value: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Picks the best LRCLIB record: synced lyrics only from a record whose
-/// duration matches the track (otherwise the timings drift), plain lyrics
-/// from any record.
 fn pick_lrclib(mut results: Vec<LrcLibResult>, duration: Option<f64>) -> Option<FoundLyrics> {
     let distance = |result: &LrcLibResult| match (duration, result.duration) {
         (Some(expected), Some(actual)) => (expected - actual).abs(),
@@ -619,7 +610,6 @@ async fn fetch_lrclib(track: &catalog::TrackDetail) -> Option<FoundLyrics> {
         query.push(("album_name", album.clone()));
     }
 
-    // Exact signature lookup first: LRCLIB matches it by duration (±2s).
     if let Some(seconds) = duration {
         let mut exact = query.clone();
         exact.push(("duration", (seconds.round() as i64).to_string()));
@@ -631,7 +621,6 @@ async fn fetch_lrclib(track: &catalog::TrackDetail) -> Option<FoundLyrics> {
         }
     }
 
-    // Fuzzy search; album names often differ between releases, so drop it.
     query.retain(|(key, _)| *key != "album_name");
     let results = lrclib_request::<Vec<LrcLibResult>>(&client, "search", &query).await?;
     pick_lrclib(results, duration)
@@ -822,7 +811,6 @@ pub struct CreditQuery {
     q: Option<String>,
 }
 
-/// Names credited in a role (producer by default), for search suggestions.
 pub async fn credit_names(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -879,8 +867,6 @@ pub async fn lookup_tracks(
     Ok(Json(TrackLookupResponse { tracks }))
 }
 
-/// `/api/v1/search?q=…&artist=…&album=…&genre=…&year=2020-2024&format=flac&has=lyrics`;
-/// list filters may repeat.
 pub async fn search(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -954,7 +940,6 @@ fn parse_search(raw: &str, user_id: Uuid) -> Result<(String, catalog::SearchFilt
     Ok((query, filters))
 }
 
-/// The container names the scanner stores for what people call a format.
 fn format_names(value: &str) -> &'static [&'static str] {
     match value.to_lowercase().as_str() {
         "flac" => &["flac"],
@@ -1051,14 +1036,11 @@ pub async fn artwork(
     artwork_response(&state, &headers, artwork, size).await
 }
 
-/// Sizes a picture can be asked for; anything else gets the original.
 fn preview_size(size: Option<u32>) -> Option<u16> {
     size.filter(|size| matches!(size, 96 | 300 | 600))
         .and_then(|size| u16::try_from(size).ok())
 }
 
-/// Sends a picture at the asked size: the worker's stored preview when
-/// there is one, else a resized copy kept in memory, else the original.
 async fn artwork_response(
     state: &AppState,
     headers: &HeaderMap,

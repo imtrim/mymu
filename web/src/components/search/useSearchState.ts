@@ -11,17 +11,12 @@ import {
   type SearchState,
 } from "@/lib/search";
 
-/** The text without a `key:partial` still being typed at its end. */
 export function committed(state: SearchState, complete: boolean): SearchState {
   const extracted = extractFilters(state, complete);
   const draft = complete ? null : draftFilter(extracted.text);
   return draft ? { ...extracted, text: extracted.text.slice(0, draft.start).trimEnd() } : extracted;
 }
 
-/**
- * Search state kept in the /search URL, so the top bar and the search page
- * stay in step and results survive a reload. Typing elsewhere opens /search.
- */
 export function useSearchState() {
   const location = useLocation();
   const navigate = useNavigate();

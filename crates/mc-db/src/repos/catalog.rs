@@ -98,7 +98,6 @@ pub struct ArtworkRecord {
     pub mime: String,
     pub data: Vec<u8>,
     pub etag: String,
-    /// Set when `data` is the stored preview of the asked size.
     pub thumb: bool,
 }
 
@@ -660,8 +659,6 @@ fn like_pattern(query: &str) -> String {
     pattern
 }
 
-/// Narrows a search the way the search box filters do: values of one
-/// filter match any of them, different filters must all match.
 #[derive(Clone, Debug, Default)]
 pub struct SearchFilters {
     pub artists: Vec<String>,
@@ -674,7 +671,6 @@ pub struct SearchFilters {
     pub cover: bool,
     pub liked_by: Option<Uuid>,
     pub producers: Vec<String>,
-    /// Which result kinds to return; none set means all of them.
     pub only: SearchKinds,
 }
 
@@ -707,8 +703,6 @@ impl SearchFilters {
     }
 }
 
-/// Conditions on a track row joined as `t`, `mf`, `al` and `ar`, with the
-/// filter values bound as $4 to $13.
 const SEARCH_FILTER: &str = "
     (cardinality($4::text[]) = 0
      OR ar.name ILIKE ANY($4::text[])
@@ -747,9 +741,6 @@ pub async fn search(
     search_filtered(pool, query, &SearchFilters::default(), limit, visible).await
 }
 
-/// Artists, albums and tracks matching the text and the filters. Tracks
-/// match the text in their title, artists or album; albums and artists
-/// match it in their name and must have a track that passes the filters.
 pub async fn search_filtered(
     pool: &PgPool,
     query: &str,
@@ -966,8 +957,6 @@ pub async fn get_artist_artwork(
     .map_err(|error| db_error("load artist artwork", error))
 }
 
-/// The album cover, or its stored preview when `thumb` names a size that
-/// has one.
 pub async fn get_album_artwork(
     pool: &PgPool,
     album_id: Uuid,

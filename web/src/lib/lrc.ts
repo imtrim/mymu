@@ -1,5 +1,4 @@
 export type LyricLine = {
-  /** Start of the line in seconds. */
   time: number;
   text: string;
 };
@@ -12,10 +11,6 @@ function toSeconds(minutes: string, seconds: string, fraction?: string) {
   return Number(minutes) * 60 + Number(seconds) + ms / 1000;
 }
 
-/**
- * Parses LRC text into sorted lines. Supports several timestamps per line
- * (`[00:12.00][01:30.00]Chorus`) and the `[offset:±ms]` tag.
- */
 export function parseLrc(text: string): LyricLine[] {
   let offset = 0;
   const lines: LyricLine[] = [];
@@ -34,7 +29,6 @@ export function parseLrc(text: string): LyricLine[] {
     if (stamps.length === 0) {
       continue;
     }
-    // Enhanced LRC word timings (<00:12.34>) are dropped: we sync by line.
     const content = line
       .replace(TIMESTAMP, "")
       .replace(/<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g, "")
@@ -44,13 +38,11 @@ export function parseLrc(text: string): LyricLine[] {
     }
   }
 
-  // LRC offset is positive when lyrics should appear earlier.
   return lines
     .map((line) => ({ ...line, time: Math.max(0, line.time - offset) }))
     .sort((a, b) => a.time - b.time);
 }
 
-/** Plain text for LRC lyrics; text without timestamps is returned as is. */
 export function stripLrc(text: string) {
   if (!/\[\d{1,3}:\d{2}/.test(text)) {
     return text;
@@ -60,7 +52,6 @@ export function stripLrc(text: string) {
     .join("\n");
 }
 
-/** Index of the line playing at `time`, or -1 before the first line. */
 export function activeLineIndex(lines: LyricLine[], time: number) {
   let low = 0;
   let high = lines.length - 1;

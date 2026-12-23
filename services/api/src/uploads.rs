@@ -706,8 +706,6 @@ fn metadata_filename(headers: &HeaderMap) -> Option<String> {
     metadata_value(headers, "filename").map(|name| sanitize_filename(&name))
 }
 
-/// The `clear` upload metadata: tags to wipe before the lookup, as a comma
-/// list of names from `CLEARABLE_TAGS`; unknown names are dropped.
 fn metadata_clear(headers: &HeaderMap) -> Vec<String> {
     let Some(value) = metadata_value(headers, "clear") else {
         return Vec::new();

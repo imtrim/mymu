@@ -72,7 +72,6 @@ pub async fn titles_by_artist(pool: &PgPool, artist: &str) -> Result<Vec<String>
     .map_err(|error| db_error("list artist albums", error))
 }
 
-/// Genres on the tracks of an artist's album, most used first.
 pub async fn genres_of(pool: &PgPool, artist: &str, album: &str) -> Result<Vec<String>> {
     sqlx::query_scalar::<_, String>(
         "SELECT g.name

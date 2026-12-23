@@ -145,7 +145,6 @@
     opacity: 1;
   }
 
-  /* Fullscreen player: frosted sliders over the blurred cover. */
   .mc-range-glass {
     height: 6px;
     background: linear-gradient(
@@ -250,7 +249,6 @@
     }
   }
 
-  /* "•••" during instrumental breaks: dots fill one by one, then collapse. */
   .mc-interlude {
     display: flex;
     align-items: center;

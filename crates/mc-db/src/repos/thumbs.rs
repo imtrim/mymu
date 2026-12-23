@@ -4,11 +4,8 @@ use uuid::Uuid;
 
 use super::db_error;
 
-/// Edges of the square previews the pages ask for: 96 for list rows, the
-/// player bar and search suggestions, 300 for cards, 600 for big covers.
 pub const SIZES: [i32; 3] = [96, 300, 600];
 
-/// Artworks that miss a preview of one of these sizes, with their image data.
 pub async fn missing(pool: &PgPool, sizes: &[i32], limit: i64) -> Result<Vec<(Uuid, Vec<u8>)>> {
     sqlx::query_as::<_, (Uuid, Vec<u8>)>(
         "SELECT aw.id, aw.data

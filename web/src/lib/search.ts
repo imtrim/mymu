@@ -134,7 +134,6 @@ export function keyFor(word: string): FilterKey | null {
   return KEYS.get(word.toLowerCase()) ?? null;
 }
 
-/** Puts a value the way the server and the chips expect it, or null when it makes no sense. */
 export function normalizeValue(key: FilterKey, raw: string): string | null {
   const value = raw.trim().replace(/^"(.*)"$/, "$1").trim();
   if (!value) return null;
@@ -181,10 +180,6 @@ export function addFilter(state: SearchState, filter: SearchFilter): SearchState
   return { ...state, filters: [...others, filter] };
 }
 
-/**
- * Pulls `key:value` and `key:"two words"` tokens out of typed text. A token
- * still being typed at the very end is left alone unless `complete` is set.
- */
 export function extractFilters(state: SearchState, complete: boolean): SearchState {
   const pattern = /(^|\s)([\p{L}]+):(?:"([^"]*)"|(\S+))(?=\s|$)/gu;
   let next: SearchState = { ...state, text: state.text };
@@ -202,7 +197,6 @@ export function extractFilters(state: SearchState, complete: boolean): SearchSta
   return { ...next, text: text.replace(/\s{2,}/g, " ").replace(/^\s+/, "") };
 }
 
-/** The `key:partial` being typed at the end of the text, if any. */
 export function draftFilter(text: string): { key: FilterKey; partial: string; start: number } | null {
   const match = text.match(/(?:^|\s)([\p{L}]+):("?[^"]*)$/u);
   if (!match) return null;

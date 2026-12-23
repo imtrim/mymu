@@ -1,7 +1,5 @@
 # syntax=docker/dockerfile:1
 
-# Keep in step with the rust job in .github/workflows/ci.yml. A floating
-# tag rebuilt every dependency whenever a new Rust came out.
 FROM rust:1.100.1-alpine AS builder
 RUN apk add --no-cache gcc musl-dev
 ARG TARGETARCH

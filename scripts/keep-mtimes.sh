@@ -1,8 +1,4 @@
 #!/bin/sh
-# Fresh checkouts give every file a new mtime, and cargo rebuilds every
-# workspace crate whose sources look newer than its last build. This puts
-# back the mtime a file had last time when its content is unchanged, so
-# only crates that really changed get rebuilt. Usage: keep-mtimes.sh STATE
 set -eu
 
 state=$1

@@ -9,8 +9,6 @@ use serde::Deserialize;
 use crate::credits;
 use crate::musicbrainz::{normalize, strip_extras};
 
-/// Producer and engineer credits from the Genius API, used when
-/// MusicBrainz has none; fresh rap releases are usually only there.
 pub struct Genius {
     client: reqwest::Client,
     api: String,
@@ -118,8 +116,6 @@ impl Genius {
         Ok(Some(body.response))
     }
 
-    /// Credits of the song with this title by this artist, empty when
-    /// Genius has no such song.
     pub async fn credits(
         &self,
         title: &str,
@@ -183,7 +179,6 @@ const SKIPPED_LABELS: [&str; 11] = [
     "photo",
 ];
 
-/// Genius performance labels kept as credits, by the role they fill.
 fn performance_role(label: &str) -> Option<&'static str> {
     let label = label.to_lowercase();
     if SKIPPED_LABELS.iter().any(|skip| label.contains(skip)) {
@@ -204,7 +199,6 @@ fn performance_role(label: &str) -> Option<&'static str> {
     }
 }
 
-/// Drops the note Genius adds to tell namesakes apart, as in "AM (Producer)".
 fn plain_name(name: &str) -> &str {
     let name = name.trim();
     match name.strip_suffix(')').and_then(|rest| rest.rfind(" (")) {

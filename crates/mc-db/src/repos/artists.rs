@@ -44,8 +44,6 @@ pub async fn set_artwork(pool: &PgPool, artist_id: Uuid, artwork_id: Option<Uuid
     Ok(result.rows_affected() > 0)
 }
 
-/// Takes one artist without a photo that nobody has looked up yet, marking
-/// it checked so parallel workers and later runs skip it.
 pub async fn claim_photo_lookup(pool: &PgPool) -> Result<Option<(Uuid, String)>> {
     sqlx::query_as::<_, (Uuid, String)>(
         "UPDATE artists SET photo_checked_at = now()
@@ -71,8 +69,6 @@ pub async fn name(pool: &PgPool, artist_id: Uuid) -> Result<Option<String>> {
         .map_err(|error| db_error("read artist name", error))
 }
 
-/// Sets the photo and where it came from; a found photo never replaces one
-/// set by hand unless `replace_manual` says so.
 pub async fn set_photo(
     pool: &PgPool,
     artist_id: Uuid,

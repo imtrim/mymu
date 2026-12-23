@@ -55,8 +55,6 @@ jobs:
     if: needs.changes.outputs.rust == 'true'
     runs-on: self-hosted
     container:
-      # Pinned like the Dockerfile builder so a new Rust release does not
-      # silently rebuild every cached dependency; bump both together.
       image: rust:1.100.1-bookworm
       volumes:
         - mymu-cargo-registry:/usr/local/cargo/registry

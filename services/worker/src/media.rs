@@ -20,7 +20,6 @@ pub struct MediaMetadata {
     pub track_no: Option<u32>,
     pub disc_no: Option<u32>,
     pub genres: Vec<String>,
-    /// `(role, name)` pairs from the credit tags, see `mc_core::CREDIT_ROLES`.
     pub credits: Vec<(String, String)>,
     pub lyrics: Option<String>,
     pub duration_ms: Option<i64>,
@@ -317,7 +316,6 @@ fn apply_changes(
     Ok(())
 }
 
-/// The tag that holds a credit role; ID3v2 keeps them all in TIPL.
 fn credit_key(role: &str) -> Option<ItemKey> {
     Some(match role {
         "producer" => ItemKey::Producer,
@@ -329,7 +327,6 @@ fn credit_key(role: &str) -> Option<ItemKey> {
     })
 }
 
-/// Removes the named tags; see `mc_core::CLEARABLE_TAGS`.
 fn clear_tags(tag: &mut Tag, names: &[String]) {
     for name in names {
         match name.as_str() {
@@ -360,9 +357,6 @@ fn clear_tags(tag: &mut Tag, names: &[String]) {
     }
 }
 
-/// One genre tag often holds several: "Hip Hop; Rage" from taggers like
-/// ours or beets, or NUL-separated ID3v2.4 values. Slashes stay, because
-/// store genres such as "Hip-Hop/Rap" name a single genre.
 fn split_genres(value: &str) -> impl Iterator<Item = String> + '_ {
     value
         .split([';', '\0'])

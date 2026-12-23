@@ -57,7 +57,6 @@ export const FILTER_ICONS: Record<FilterKey, ComponentType<{ className?: string 
   has: Sparkles,
 };
 
-/** Icons for the fixed values, where the filter's own icon says too little. */
 const VALUE_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   "in:tracks": Music2,
   "in:artists": UserRound,
@@ -67,7 +66,6 @@ const VALUE_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   "has:cover": ImageIcon,
 };
 
-/** Filters of one kind, in the order their kind first appears. */
 export function groupFilters(filters: SearchFilter[]) {
   const groups = new Map<FilterKey, SearchFilter[]>();
   for (const filter of filters) groups.set(filter.key, [...(groups.get(filter.key) ?? []), filter]);
@@ -115,8 +113,6 @@ export function SearchBox({
   const [navigated, setNavigated] = useState(false);
   const [dialog, setDialog] = useState(false);
   const [history, setHistory] = useState(readHistory);
-  // A filter with several values is picked in its own mode: the box keeps
-  // the search text, and what is typed only narrows the list of values.
   const [picking, setPicking] = useState<FilterKey | null>(null);
   const [pickText, setPickText] = useState("");
   const draft = picking
@@ -345,7 +341,6 @@ export function SearchBox({
     list.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  /** Opens a chip's values again: the checklist, or the year as text. */
   const editGroup = (key: FilterKey) => {
     setOpen(true);
     if (filterInfo(key).multiple) {
@@ -420,7 +415,6 @@ export function SearchBox({
           onChange={(event) => {
             const switched = picking ? draftFilter(event.target.value) : null;
             if (switched && switched.start === 0) {
-              // `in:` typed while picking artists switches to that filter.
               if (filterInfo(switched.key).multiple) {
                 startPicking(switched.key, switched.partial);
               } else {
@@ -708,7 +702,6 @@ function Row({
   );
 }
 
-/** A small cover or photo; the icon stays in its place until it loads. */
 function Thumb({
   image,
   fallback: Fallback,

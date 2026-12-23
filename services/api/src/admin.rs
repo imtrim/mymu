@@ -705,8 +705,6 @@ fn enabled() -> bool {
     true
 }
 
-/// Where a track found on several releases goes: the newest album, or the
-/// album already in its tags.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AlbumChoice {
