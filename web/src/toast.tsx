@@ -40,7 +40,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(9rem+env(safe-area-inset-bottom))] z-[120] flex flex-col items-center gap-2 px-4 md:bottom-28">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(9rem+env(safe-area-inset-bottom))] z-120 flex flex-col items-center gap-2 px-4 md:bottom-28">
         {items.map((item) => {
           const Icon =
             item.kind === "success" ? CheckCircle2 : item.kind === "error" ? AlertCircle : Info;

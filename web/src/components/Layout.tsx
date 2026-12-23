@@ -392,7 +392,7 @@ export function Layout() {
 
             <Link
               to="/profile"
-              className="absolute right-8 top-3.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground/[0.08] text-sm font-semibold transition hover:bg-foreground/[0.14] active:scale-90"
+              className="absolute right-8 top-3.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground/8 text-sm font-semibold transition hover:bg-foreground/[0.14] active:scale-90"
               aria-label="Profile"
             >
               {user?.username.slice(0, 1).toUpperCase()}

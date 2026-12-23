@@ -119,7 +119,7 @@ export function ActionMenu({
         position &&
         createPortal(
           sheet ? (
-            <div className="fixed inset-0 z-[130]">
+            <div className="fixed inset-0 z-130">
               <div className="absolute inset-0 bg-black/40 animate-fade-in" aria-hidden="true" />
               <div
                 ref={menuRef}

@@ -302,16 +302,16 @@ function ArtistHero({
             />
           )
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-background via-background/45 to-background/5" />
+        <div className="absolute inset-0 bg-linear-to-t from-background via-background/45 to-background/5" />
         {showPhoto && (
-          <div className="absolute inset-0 hidden bg-gradient-to-r from-background/75 via-background/20 to-transparent md:block" />
+          <div className="absolute inset-0 hidden bg-linear-to-r from-background/75 via-background/20 to-transparent md:block" />
         )}
       </div>
 
       <div
         className={cn(
           "relative flex flex-col justify-end",
-          showPhoto ? "min-h-[19rem] md:min-h-[23rem]" : "min-h-[15rem] md:min-h-[17rem]",
+          showPhoto ? "min-h-76 md:min-h-92" : "min-h-60 md:min-h-68",
         )}
       >
         <Link
@@ -322,14 +322,14 @@ function ArtistHero({
           Artists
         </Link>
         {!showPhoto && (
-          <div className="mb-5 flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-muted to-accent text-4xl font-semibold text-muted-foreground shadow-[0_20px_50px_-16px_rgba(0,0,0,0.55)] md:h-36 md:w-36 md:text-5xl">
+          <div className="mb-5 flex h-28 w-28 items-center justify-center rounded-full bg-linear-to-br from-muted to-accent text-4xl font-semibold text-muted-foreground shadow-[0_20px_50px_-16px_rgba(0,0,0,0.55)] md:h-36 md:w-36 md:text-5xl">
             {name.slice(0, 1).toUpperCase()}
           </div>
         )}
         <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
           Artist
         </p>
-        <h1 className="mt-1.5 text-balance text-[34px] font-extrabold leading-[1.02] tracking-[-0.03em] drop-shadow-sm md:text-[64px]">
+        <h1 className="mt-1.5 text-balance text-[34px] font-extrabold leading-[1.02] tracking-[-0.03em] drop-shadow-xs md:text-[64px]">
           {name}
         </h1>
         <p className="mt-2 text-[15px] text-muted-foreground md:text-sm">{meta}</p>
@@ -352,7 +352,7 @@ function ArtistHero({
 
 function LatestRelease({ album, busy, onPlay }: { album: Album; busy: boolean; onPlay: () => void }) {
   return (
-    <div className="group flex items-center gap-4 rounded-xl p-2 transition-colors hover:bg-foreground/[0.05] lg:flex-col lg:items-start lg:p-0 lg:hover:bg-transparent">
+    <div className="group flex items-center gap-4 rounded-xl p-2 transition-colors hover:bg-foreground/5 lg:flex-col lg:items-start lg:p-0 lg:hover:bg-transparent">
       <Link
         to={`/albums/${album.id}`}
         className="relative block aspect-square w-28 shrink-0 overflow-hidden rounded-lg bg-muted shadow-[0_16px_40px_-18px_rgba(0,0,0,0.6)] lg:w-full"

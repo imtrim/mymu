@@ -39,7 +39,7 @@ export function EntityHeader({
     <div className="relative space-y-5">
       {backdrop && (
         <div
-          className="pointer-events-none absolute -inset-x-4 -top-24 h-[28rem] overflow-hidden md:-inset-x-8 md:-top-8 md:h-80"
+          className="pointer-events-none absolute -inset-x-4 -top-24 h-112 overflow-hidden md:-inset-x-8 md:-top-8 md:h-80"
           aria-hidden="true"
         >
           <img
@@ -47,7 +47,7 @@ export function EntityHeader({
             alt=""
             className="h-full w-full scale-150 object-cover opacity-60 blur-3xl saturate-150 animate-fade-in"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-background/10 via-background/55 to-background" />
+          <div className="absolute inset-0 bg-linear-to-b from-background/10 via-background/55 to-background" />
         </div>
       )}
       {backTo && backLabel && (
@@ -121,7 +121,7 @@ export function EntityAction({
   large?: boolean;
 } & Omit<ComponentProps<"button">, "onClick" | "children">) {
   const className = cn(
-    "flex items-center justify-center rounded-full bg-foreground/[0.08] text-foreground backdrop-blur-md transition hover:bg-foreground/[0.14] active:scale-90",
+    "flex items-center justify-center rounded-full bg-foreground/8 text-foreground backdrop-blur-md transition hover:bg-foreground/[0.14] active:scale-90",
     large ? "h-12 w-12" : "h-10 w-10",
     danger && "text-destructive",
   );

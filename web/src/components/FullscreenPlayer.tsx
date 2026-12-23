@@ -443,7 +443,7 @@ export function FullscreenPlayer({
         <button
           type="button"
           onClick={() => togglePanel("queue")}
-          className="mt-8 hidden w-full items-center gap-3 rounded-2xl bg-white/[0.07] p-2.5 text-left transition hover:bg-white/[0.12] lg:flex"
+          className="mt-8 hidden w-full items-center gap-3 rounded-2xl bg-white/[0.07] p-2.5 text-left transition hover:bg-white/12 lg:flex"
         >
           <Artwork
             albumId={upNext.album_id}
@@ -489,7 +489,7 @@ export function FullscreenPlayer({
       <section
         aria-label="Player"
         className={cn(
-          "fixed inset-0 z-[100] min-h-lvh overflow-hidden text-white transition-colors duration-1000",
+          "fixed inset-0 z-100 min-h-lvh overflow-hidden text-white transition-colors duration-1000",
           closing ? "animate-player-out" : "animate-player-in",
           idle && "cursor-none",
         )}
@@ -595,8 +595,8 @@ export function FullscreenPlayer({
             className={cn(
               "mx-auto flex min-h-0 w-full flex-1 flex-col",
               panel
-                ? "max-w-[88rem] lg:grid lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-center lg:gap-16 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] xl:gap-24 lg:px-4 xl:px-10"
-                : "max-w-md justify-center xl:max-w-[30rem]",
+                ? "max-w-352 lg:grid lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-center lg:gap-16 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] xl:gap-24 lg:px-4 xl:px-10"
+                : "max-w-md justify-center xl:max-w-120",
             )}
           >
             <div
@@ -617,7 +617,7 @@ export function FullscreenPlayer({
                   iconClassName="h-20 w-20"
                 />
               </div>
-              <div className="mt-4 w-full max-w-[26rem] lg:mt-8 xl:max-w-[30rem]">{controls}</div>
+              <div className="mt-4 w-full max-w-104 lg:mt-8 xl:max-w-120">{controls}</div>
             </div>
 
             {panel && (

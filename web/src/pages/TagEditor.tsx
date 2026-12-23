@@ -354,7 +354,7 @@ export function TagEditorPage() {
           <p className="text-sm text-muted-foreground">No tracks match the selected filters.</p>
         ) : (
           <div className="overflow-x-auto rounded-lg bg-card">
-            <table className="w-full min-w-[42rem] text-sm">
+            <table className="w-full min-w-2xl text-sm">
               <thead className="border-b border-border text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="w-10 px-3 py-2" />

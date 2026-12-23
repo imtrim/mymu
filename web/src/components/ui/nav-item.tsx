@@ -45,8 +45,8 @@ export function NavItem({
         cn(
           "group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[14px] transition-all duration-200 active:scale-[0.98]",
           isActive
-            ? "bg-foreground/[0.08] font-semibold text-foreground"
-            : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
+            ? "bg-foreground/8 font-semibold text-foreground"
+            : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
           collapsed && "justify-center px-0",
         )
       }

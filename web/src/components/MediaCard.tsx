@@ -36,7 +36,7 @@ export function MediaCard({
     <div className={cn("group relative min-w-0", className)}>
       <div
         className={cn(
-          "relative aspect-square overflow-hidden bg-muted shadow-sm transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:group-hover:-translate-y-0.5 md:group-hover:shadow-xl md:group-hover:shadow-black/20",
+          "relative aspect-square overflow-hidden bg-muted shadow-xs transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:group-hover:-translate-y-0.5 md:group-hover:shadow-xl md:group-hover:shadow-black/20",
           round ? "rounded-full" : "rounded-lg",
         )}
       >
@@ -124,7 +124,7 @@ export function ArtistCard({
             className="h-full w-full"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-muted to-accent">
+          <div className="flex h-full w-full items-center justify-center bg-linear-to-br from-muted to-accent">
             <span className="text-3xl font-semibold text-muted-foreground">
               {artist.name.slice(0, 1).toUpperCase()}
             </span>

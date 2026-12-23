@@ -45,7 +45,7 @@ export function MobileDock({ compact, onExpand }: { compact: boolean; onExpand: 
         className={cn(
           "mc-glass pointer-events-auto relative w-full overflow-hidden rounded-[26px] transition-[max-width] duration-500",
           ease,
-          compact ? "max-w-[22rem]" : "max-w-[30rem]",
+          compact ? "max-w-88" : "max-w-120",
         )}
       >
         <div data-mini-player className="flex h-14 items-center gap-1 pl-2 pr-1">
@@ -133,7 +133,7 @@ export function MobileDock({ compact, onExpand }: { compact: boolean; onExpand: 
             <nav className="relative mx-1.5 mb-1.5 grid h-[52px] grid-cols-4" aria-label="Sections">
               <span
                 className={cn(
-                  "absolute inset-y-0 rounded-[20px] bg-foreground/[0.08] transition-[left] duration-500",
+                  "absolute inset-y-0 rounded-[20px] bg-foreground/8 transition-[left] duration-500",
                   ease,
                 )}
                 style={{ width: "25%", left: `${activeIndex * 25}%` }}

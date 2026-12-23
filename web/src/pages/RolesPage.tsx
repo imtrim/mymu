@@ -371,7 +371,7 @@ export function RolesPage() {
                               >
                                 <span
                                   className={cn(
-                                    "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition",
+                                    "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition",
                                     checked ? "left-[18px]" : "left-0.5",
                                   )}
                                 />
