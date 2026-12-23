@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-23
+
+### Added
+
+- Web player with a library of artists, albums and tracks, playlists, favorites, history, a queue with drag and drop and a full-screen player with synced lyrics.
+- Search with `artist:`, `album:`, `genre:`, `year:`, `format:`, `has:`, `producer:` and `in:` filters.
+- Resumable uploads with background import, a path template for imported files and an option to clear chosen tags before the lookup.
+- Tag and cover editor for one or many tracks, with lookup of tags, genres, covers and credits in MusicBrainz and credits from Genius when MusicBrainz has none.
+- Artist photos from Deezer and Wikimedia Commons, and small WebP previews of covers and photos.
+- MP3 transcoding on demand or on upload.
+- Subsonic API.
+- Users, roles and per-library and per-playlist permissions, sessions, API tokens and an audit log.
+- Local and S3 storage with encrypted credentials.
+- Docker images for `linux/amd64` on `ghcr.io/imtrim/mymu-*`.
+
+[unreleased]: https://github.com/imtrim/mymu/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/imtrim/mymu/releases/tag/v0.1.0
