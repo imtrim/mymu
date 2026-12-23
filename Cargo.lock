@@ -1816,7 +1816,7 @@ dependencies = [
 
 [[package]]
 name = "mc-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -1826,7 +1826,7 @@ dependencies = [
 
 [[package]]
 name = "mc-crypto"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.23.1",
  "chacha20poly1305",
@@ -1837,7 +1837,7 @@ dependencies = [
 
 [[package]]
 name = "mc-db"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "mc-core",
@@ -1850,7 +1850,7 @@ dependencies = [
 
 [[package]]
 name = "mc-queue"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-nats",
  "bytes",
@@ -1865,7 +1865,7 @@ dependencies = [
 
 [[package]]
 name = "mc-runtime"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "mc-core",
  "mc-crypto",
@@ -1878,7 +1878,7 @@ dependencies = [
 
 [[package]]
 name = "mc-storage"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -1895,7 +1895,7 @@ dependencies = [
 
 [[package]]
 name = "mc-telemetry"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "axum",
