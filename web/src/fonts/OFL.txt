@@ -1,0 +1,3 @@
+Geologica Variable, Copyright 2022 The Geologica Project Authors (https://github.com/googlefonts/geologica).
+Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+Font files from @fontsource-variable/geologica 5.3.1.

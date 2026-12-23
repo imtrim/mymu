@@ -1,0 +1,55 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "services/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/imtrim/mymu"
+
+[workspace.dependencies]
+mc-core = { path = "crates/mc-core" }
+mc-crypto = { path = "crates/mc-crypto" }
+mc-db = { path = "crates/mc-db" }
+mc-queue = { path = "crates/mc-queue" }
+mc-runtime = { path = "crates/mc-runtime" }
+mc-storage = { path = "crates/mc-storage" }
+mc-telemetry = { path = "crates/mc-telemetry" }
+
+async-nats = "0.42"
+argon2 = "0.5"
+base64 = "0.23"
+chacha20poly1305 = "0.11"
+async-stream = "0.3"
+async-trait = "0.1"
+axum = "0.8"
+blake3 = "1"
+bytes = "1"
+futures-util = "0.3"
+hex = "0.4"
+lofty = "0.25"
+metrics = "0.24"
+metrics-exporter-prometheus = "0.18"
+opendal-http-transport-reqwest = { version = "0.59", default-features = false, features = ["rustls-no-provider"] }
+opendal = { version = "0.59", default-features = false, features = ["services-s3", "executors-tokio", "http-transport-reqwest-rustls-no-provider", "layers-concurrent-limit", "layers-retry", "layers-timeout"] }
+md-5 = "0.10"
+rand = "0.8"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "uuid", "json", "chrono"] }
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "fs", "io-util", "sync", "process"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+
+# Tests only need line numbers in backtraces; full debug info for every
+# dependency made test builds slow and memory hungry on the small runner.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

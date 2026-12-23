@@ -1,0 +1,169 @@
+{
+ "created": "2026-12-22T06:04:54.369Z",
+ "count": 2,
+ "offset": 0,
+ "recordings": [
+  {
+   "id": "7dd2d738-a354-4f33-a5c4-3e0945754931",
+   "score": 100,
+   "title": "truth",
+   "length": 146000,
+   "artist-credit": [
+    {
+     "name": "Ken Carson",
+     "joinphrase": "",
+     "artist": {
+      "id": "860d7dc2-618d-437e-a3bb-7b91c2d40095",
+      "name": "Ken Carson"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "e8679763-bdd8-46b6-a7e2-a57336fc9071",
+     "title": "xperiment",
+     "status": "Official",
+     "date": "2026-09",
+     "country": "XE",
+     "track-count": 22,
+     "artist-credit": [
+      {
+       "name": "Ken Carson",
+       "joinphrase": "",
+       "artist": {
+        "id": "860d7dc2-618d-437e-a3bb-7b91c2d40095",
+        "name": "Ken Carson"
+       }
+      }
+     ],
+     "release-group": {
+      "id": "27257f34-0756-4a84-b267-2801e333c1d2",
+      "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+      "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+      "title": "xperiment",
+      "primary-type": "Album"
+     },
+     "media": [
+      {
+       "id": "edcf0731-7288-4728-87c3-bc27e6fb2a44",
+       "position": 1,
+       "format": "CD",
+       "track": [
+        {
+         "id": "bd2ba632-ce37-4878-880f-76e6f91ae988",
+         "number": "7",
+         "title": "truth",
+         "length": 146000
+        }
+       ],
+       "track-count": 22,
+       "track-offset": 6
+      }
+     ]
+    },
+    {
+     "id": "036f4155-6e73-4ec2-b58c-6ae42b562894",
+     "title": "xperiment",
+     "status": "Official",
+     "date": "2026-07-03",
+     "country": "XW",
+     "track-count": 22,
+     "artist-credit": [
+      {
+       "name": "Ken Carson",
+       "joinphrase": "",
+       "artist": {
+        "id": "860d7dc2-618d-437e-a3bb-7b91c2d40095",
+        "name": "Ken Carson"
+       }
+      }
+     ],
+     "release-group": {
+      "id": "27257f34-0756-4a84-b267-2801e333c1d2",
+      "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+      "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+      "title": "xperiment",
+      "primary-type": "Album"
+     },
+     "media": [
+      {
+       "id": "81548262-5e56-4339-94d8-b7afbe7b6ad2",
+       "position": 1,
+       "format": "Digital Media",
+       "track": [
+        {
+         "id": "6c276e4d-5d48-42f7-91e8-7e7649adf9d6",
+         "number": "7",
+         "title": "truth",
+         "length": 146000
+        }
+       ],
+       "track-count": 22,
+       "track-offset": 6
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "5a63fc00-8765-4f47-836c-538c1112c20f",
+   "score": 100,
+   "title": "truth",
+   "length": 146000,
+   "artist-credit": [
+    {
+     "name": "Ken Carson",
+     "joinphrase": "",
+     "artist": {
+      "id": "860d7dc2-618d-437e-a3bb-7b91c2d40095",
+      "name": "Ken Carson"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "e3d48d3c-cf14-49d0-91e7-056504da2f5f",
+     "title": "xperiment - cartunez",
+     "status": "Official",
+     "date": "2026-08-27",
+     "country": "XW",
+     "track-count": 35,
+     "artist-credit": [
+      {
+       "name": "Ken Carson",
+       "joinphrase": "",
+       "artist": {
+        "id": "860d7dc2-618d-437e-a3bb-7b91c2d40095",
+        "name": "Ken Carson"
+       }
+      }
+     ],
+     "release-group": {
+      "id": "27257f34-0756-4a84-b267-2801e333c1d2",
+      "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+      "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+      "title": "xperiment",
+      "primary-type": "Album"
+     },
+     "media": [
+      {
+       "id": "8d16f654-c0b7-4168-b426-e01166517dd5",
+       "position": 1,
+       "format": "Digital Media",
+       "track": [
+        {
+         "id": "50581ca8-b45d-4225-8053-045e2716b7da",
+         "number": "7",
+         "title": "truth",
+         "length": 146000
+        }
+       ],
+       "track-count": 22,
+       "track-offset": 6
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

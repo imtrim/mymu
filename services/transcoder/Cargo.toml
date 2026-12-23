@@ -1,0 +1,25 @@
+[package]
+name = "mc-transcoder"
+description = "Queue-driven audio transcoder for mymu"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+figment = { version = "0.10", features = ["env"] }
+metrics = "0.24"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "fs", "io-util", "sync", "process"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v7", "serde"] }
+
+mc-core = { workspace = true }
+mc-crypto = { workspace = true }
+mc-db = { workspace = true }
+mc-queue = { workspace = true }
+mc-runtime = { workspace = true }
+mc-storage = { workspace = true }
+mc-telemetry = { workspace = true, features = ["metrics"] }

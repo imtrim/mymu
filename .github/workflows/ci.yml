@@ -1,0 +1,163 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: self-hosted
+    outputs:
+      rust: ${{ steps.diff.outputs.rust }}
+      web: ${{ steps.diff.outputs.web }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          all() {
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          case "$BASE" in
+            ""|0000000000000000000000000000000000000000) all ;;
+          esac
+          git fetch -q --depth=1 origin "$BASE" || all
+          files=$(git diff --name-only "$BASE" HEAD) || all
+          printf '%s\n' "$files"
+          if printf '%s\n' "$files" | grep -q '^\.github/'; then
+            all
+          fi
+          if printf '%s\n' "$files" | grep -qE '^(Cargo\.(toml|lock)|crates/|services/|rust-toolchain)'; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+          fi
+          if printf '%s\n' "$files" | grep -q '^web/'; then
+            echo "web=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "web=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: self-hosted
+    container:
+      # Pinned like the Dockerfile builder so a new Rust release does not
+      # silently rebuild every cached dependency; bump both together.
+      image: rust:1.100.1-bookworm
+      volumes:
+        - mymu-cargo-registry:/usr/local/cargo/registry
+        - mymu-cargo-git:/usr/local/cargo/git
+        - mymu-cargo-target:/cache/target
+    env:
+      CARGO_TARGET_DIR: /cache/target
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v5
+      - name: Keep mtimes of unchanged sources
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sh scripts/keep-mtimes.sh /cache/target/.mymu-mtimes
+      - run: rustup component add rustfmt clippy
+      - run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo fmt --all -- --check
+        if: always()
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: cargo-lock
+          path: Cargo.lock
+          retention-days: 7
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: self-hosted
+    container:
+      image: node:22-bookworm-slim
+      volumes:
+        - mymu-npm-cache:/root/.npm
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci
+      - run: npm run build
+
+  compose:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate compose
+        run: |
+          docker compose -f compose.yml --env-file .env.example config -q
+          docker compose -f compose.yml -f compose.tls.yml --env-file .env.example config -q
+          sh -n scripts/deploy.sh scripts/backup.sh scripts/restore.sh
+
+  deploy:
+    if: >-
+      always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      needs.changes.result == 'success' &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    needs: [changes, rust, web, compose]
+    runs-on: self-hosted
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - name: Keep mtimes of unchanged sources
+        run: sh scripts/keep-mtimes.sh "$HOME/.cache/mymu/deploy-mtimes"
+      - name: Build and start the stack
+        run: sh scripts/deploy.sh
+        env:
+          MYMU_DIR: ${{ vars.MYMU_DIR }}
+          MC_DOMAIN: ${{ vars.MC_DOMAIN || 'mymu.imtrim.dev' }}
+          MC_EMAIL: ${{ vars.MC_EMAIL }}
+          MC_TRANSCODE_MODE: ${{ vars.MC_TRANSCODE_MODE || 'on_demand' }}
+          MC_ADMIN_PASSWORD: ${{ secrets.MC_ADMIN_PASSWORD }}
+          MYMU_TLS: ${{ vars.MYMU_TLS || 'auto' }}
+          MC_HTTP_PORT: ${{ vars.MC_HTTP_PORT || '80' }}
+          MC_TRUSTED_PROXIES: ${{ vars.MC_TRUSTED_PROXIES }}
+          MC_GENIUS_TOKEN: ${{ secrets.MC_GENIUS_TOKEN }}
+      - name: Service logs
+        if: failure()
+        run: |
+          ss -ltnp '( sport = :80 or sport = :443 )' || true
+          docker ps --format '{{.Names}} {{.Image}} {{.Ports}}'
+          docker compose --env-file "${MYMU_DIR:-$HOME/mymu}/.env" -f compose.yml ps -a
+          docker compose --env-file "${MYMU_DIR:-$HOME/mymu}/.env" -f compose.yml logs --no-color --tail 80 nats mc-api mc-worker mc-transcoder nginx
+        env:
+          MYMU_DIR: ${{ vars.MYMU_DIR }}
+      - name: Smoke check
+        env:
+          MC_HTTP_PORT: ${{ vars.MC_HTTP_PORT || '80' }}
+        run: |
+          case "$MC_HTTP_PORT" in
+            *:*) target="$MC_HTTP_PORT" ;;
+            *) target="127.0.0.1:$MC_HTTP_PORT" ;;
+          esac
+          for i in $(seq 1 30); do
+            if curl -fsSLk -o /dev/null "http://$target/readyz"; then
+              echo "ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::/readyz did not answer"
+          exit 1
