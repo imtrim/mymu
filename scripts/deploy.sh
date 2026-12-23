@@ -34,7 +34,7 @@ mkdir -p "$MYMU_DIR"
 
 library="${MC_LIBRARY_PATH:-$MYMU_DIR/library}"
 mkdir -p "$library"
-docker run --rm -v "$library:/library" alpine:3.21 \
+docker run --rm -v "$library:/library" alpine:3.25 \
     sh -c 'chown 65534:65534 /library && chmod 755 /library'
 
 umask 077
