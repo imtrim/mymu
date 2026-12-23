@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-23
+
+### Changed
+
+- Updated dependencies: metrics 0.25 with metrics-exporter-prometheus 0.19, tower-http 0.7, lofty 0.26, zip 9, opendal 0.60, minor Rust and web updates, certbot 5.12.1 and cloudflared 2026.12.2.
+
+### Fixed
+
+- Release notes no longer end with the changelog link references.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added
@@ -22,5 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local and S3 storage with encrypted credentials.
 - Docker images for `linux/amd64` on `ghcr.io/imtrim/mymu-*`.
 
-[unreleased]: https://github.com/imtrim/mymu/compare/v0.1.0...HEAD
+[unreleased]: https://github.com/imtrim/mymu/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/imtrim/mymu/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/imtrim/mymu/releases/tag/v0.1.0
