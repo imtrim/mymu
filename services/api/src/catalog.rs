@@ -986,6 +986,7 @@ fn parse_years(value: &str) -> Option<(Option<i32>, Option<i32>)> {
 #[derive(Debug, Deserialize)]
 pub struct StreamQuery {
     quality: Option<String>,
+    v: Option<String>,
 }
 
 pub async fn stream(
@@ -1005,11 +1006,29 @@ pub async fn stream(
             if user.can_library(track.library_id, Permissions::LIBRARY_VIEW)
                 && crate::renditions::prepare(&state, id, preset).await?
             {
-                return Ok(crate::renditions::response(id, preset));
+                let mut response = crate::renditions::response(id, preset);
+                set_stream_cache(&mut response, query.v.as_deref() == Some(&track.file_etag));
+                return Ok(response);
             }
         }
     }
-    file_response(&state, &user, id, false, &headers).await
+    let version = if preset.is_some() {
+        None
+    } else {
+        query.v.as_deref()
+    };
+    file_response(&state, &user, id, false, &headers, version).await
+}
+
+fn set_stream_cache(response: &mut Response, versioned: bool) {
+    let value = if versioned {
+        "private, max-age=31536000, immutable"
+    } else {
+        "private, no-cache"
+    };
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static(value));
 }
 
 pub async fn download(
@@ -1018,7 +1037,7 @@ pub async fn download(
     Path(id): Path<Uuid>,
 ) -> Result<Response, ApiError> {
     let user = auth::authenticate(&state, &headers).await?;
-    file_response(&state, &user, id, true, &headers).await
+    file_response(&state, &user, id, true, &headers, None).await
 }
 
 pub async fn artwork(
@@ -1130,6 +1149,7 @@ async fn file_response(
     track_id: Uuid,
     download: bool,
     headers: &HeaderMap,
+    version: Option<&str>,
 ) -> Result<Response, ApiError> {
     let visible = user.visible_library_ids();
     let track = catalog::get_track(&state.pool, track_id, &visible)
@@ -1165,6 +1185,8 @@ async fn file_response(
 
             if download {
                 set_download_headers(&mut response, &track.file_key, &track.title)?;
+            } else {
+                set_stream_cache(&mut response, version == Some(track.file_etag.as_str()));
             }
 
             Ok(response)

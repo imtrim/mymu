@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The player preloads the next and previous tracks of the queue in memory, so switching between neighbors starts without a new download.
+
+### Changed
+
+- Stream URLs carry the file version, and the browser keeps versioned tracks in its cache; editing a file changes its URL.
+
 ## [0.1.2] - 2026-12-23
 
 ### Changed
