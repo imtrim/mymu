@@ -173,13 +173,7 @@ impl Queue {
         let heartbeats = match jetstream.get_key_value(HEARTBEATS_BUCKET).await {
             Ok(store) => store,
             Err(_) => jetstream
-                .create_key_value(kv::Config {
-                    bucket: HEARTBEATS_BUCKET.to_owned(),
-                    history: 1,
-                    max_age: Duration::from_secs(30),
-                    storage: StorageType::Memory,
-                    ..Default::default()
-                })
+                .create_key_value(heartbeats_config())
                 .await
                 .map_err(nats_error)?,
         };
@@ -303,9 +297,16 @@ impl Queue {
     }
 
     pub async fn heartbeat(&self, role: Role) -> Result<()> {
-        let now = unix_now().to_string();
+        let now = Bytes::from(unix_now().to_string());
+        if self.heartbeats.put(role.name(), now.clone()).await.is_ok() {
+            return Ok(());
+        }
+        self.jetstream
+            .create_key_value(heartbeats_config())
+            .await
+            .map_err(nats_error)?;
         self.heartbeats
-            .put(role.name(), Bytes::from(now))
+            .put(role.name(), now)
             .await
             .map_err(nats_error)?;
         Ok(())
@@ -430,6 +431,16 @@ fn unix_now() -> u64 {
 
 fn nats_error(error: impl std::fmt::Display) -> CoreError {
     CoreError::Unavailable(format!("nats: {error}"))
+}
+
+fn heartbeats_config() -> kv::Config {
+    kv::Config {
+        bucket: HEARTBEATS_BUCKET.to_owned(),
+        history: 1,
+        max_age: Duration::from_secs(30),
+        storage: StorageType::Memory,
+        ..Default::default()
+    }
 }
 
 #[cfg(test)]
