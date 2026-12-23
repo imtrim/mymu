@@ -96,6 +96,7 @@ export type Track = {
   album_artist_id: string | null;
   album_year: number | null;
   file_key: string;
+  file_etag?: string;
   size: number;
   format: string | null;
   library_id: string;
@@ -516,10 +517,17 @@ export const api = {
   starArtist: (id: string) => put(`/api/v1/artists/${id}/star`),
   unstarArtist: (id: string) => remove(`/api/v1/artists/${id}/star`),
 
-  streamUrl: (trackId: string, quality?: string) =>
-    quality && quality !== "original"
-      ? `/api/v1/stream/${trackId}?quality=${encodeURIComponent(quality)}`
-      : `/api/v1/stream/${trackId}`,
+  streamUrl: (trackId: string, quality?: string, version?: string) => {
+    const params = new URLSearchParams();
+    if (quality && quality !== "original") {
+      params.set("quality", quality);
+    }
+    if (version) {
+      params.set("v", version);
+    }
+    const query = params.toString();
+    return query ? `/api/v1/stream/${trackId}?${query}` : `/api/v1/stream/${trackId}`;
+  },
   renditions: (trackId: string) => request<RenditionList>(`/api/v1/tracks/${trackId}/renditions`),
   requestRendition: (trackId: string, preset: string) =>
     post<{ ready: boolean }>(`/api/v1/tracks/${trackId}/renditions/${encodeURIComponent(preset)}`),

@@ -32,11 +32,28 @@ import { usePlayer } from "@/player";
 import { qualityLabel, qualityOptions, usePlayerUi } from "@/playerUi";
 import { invalidateLibraryData, useStarred, useToggleStar } from "@/queries";
 import { useToast } from "@/toast";
+import { cachedAudioUrl, keepAudio, prefetchAudio } from "@/lib/audioCache";
 import { canSetVolume } from "@/lib/device";
 import { cn } from "@/lib/utils";
 import { tracksLabel } from "@/lib/plural";
 
 const readyRenditions = new Set<string>();
+
+function neighborTracks(queue: Track[], index: number, repeat: string): Track[] {
+  if (queue.length < 2) {
+    return [];
+  }
+  const previous = index > 0 ? queue[index - 1] : repeat === "all" ? queue[queue.length - 1] : undefined;
+  const next = index + 1 < queue.length ? queue[index + 1] : repeat !== "off" ? queue[0] : undefined;
+  return [next, previous].filter((item, position, list): item is Track =>
+    Boolean(item) && list.findIndex((other) => other?.id === item?.id) === position,
+  );
+}
+
+function streamUrls(item: Track, quality: string): string[] {
+  const original = api.streamUrl(item.id, undefined, item.file_etag);
+  return quality === "original" ? [original] : [original, api.streamUrl(item.id, quality, item.file_etag)];
+}
 
 function syncMediaPosition(audio: HTMLAudioElement) {
   if (!("mediaSession" in navigator) || !navigator.mediaSession.setPositionState) {
@@ -96,7 +113,8 @@ export function Player() {
   const setQuality = usePlayerUi((state) => state.setQuality);
   const served = usePlayerUi((state) => state.served);
   const setServed = usePlayerUi((state) => state.setServed);
-  const nextTrackId = queue[index + 1]?.id ?? null;
+  const neighbors = neighborTracks(queue, index, repeat);
+  const neighborKey = neighbors.map((item) => `${item.id}:${item.file_etag ?? ""}`).join(",");
   const previousTrackId = useRef<string | null>(null);
 
   const canEditTrack = Boolean(
@@ -123,6 +141,7 @@ export function Player() {
       return;
     }
     const trackId = track.id;
+    const version = track.file_etag;
     const trackChanged = previousTrackId.current !== trackId;
     previousTrackId.current = trackId;
     const position = trackChanged ? 0 : audio.currentTime;
@@ -135,7 +154,8 @@ export function Player() {
 
     const start = (ready: boolean) => {
       setServed(quality === "original" ? null : { trackId, quality, ready });
-      audio.src = api.streamUrl(trackId, ready ? quality : undefined);
+      const url = api.streamUrl(trackId, ready ? quality : undefined, version);
+      audio.src = cachedAudioUrl(url) ?? url;
       audio.load();
       audio.addEventListener("loadedmetadata", onLoaded, { once: true });
       if (wasPlaying) {
@@ -171,21 +191,36 @@ export function Player() {
   }, [track?.id, quality, setPlaying, setServed]);
 
   useEffect(() => {
-    if (quality === "original" || !nextTrackId) {
+    const items = track ? neighbors : [];
+    const keep = [track, ...items].flatMap((item) => (item ? streamUrls(item, quality) : []));
+    keepAudio(keep, audioRef.current?.getAttribute("src") ?? null);
+    if (items.length === 0) {
       return;
     }
     const timer = window.setTimeout(() => {
-      void api
-        .requestRendition(nextTrackId, quality)
-        .then((result) => {
-          if (result.ready) {
-            readyRenditions.add(`${nextTrackId}:${quality}`);
-          }
-        })
-        .catch(() => undefined);
+      for (const item of items) {
+        if (quality === "original") {
+          prefetchAudio(api.streamUrl(item.id, undefined, item.file_etag), item.size);
+          continue;
+        }
+        const key = `${item.id}:${quality}`;
+        if (readyRenditions.has(key)) {
+          prefetchAudio(api.streamUrl(item.id, quality, item.file_etag));
+          continue;
+        }
+        void api
+          .requestRendition(item.id, quality)
+          .then((result) => {
+            if (result.ready) {
+              readyRenditions.add(key);
+              prefetchAudio(api.streamUrl(item.id, quality, item.file_etag));
+            }
+          })
+          .catch(() => undefined);
+      }
     }, 3000);
     return () => window.clearTimeout(timer);
-  }, [nextTrackId, quality]);
+  }, [track?.id, track?.file_etag, neighborKey, quality]);
 
   const seekRequest = usePlayer((state) => state.seekRequest);
   useEffect(() => {
