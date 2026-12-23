@@ -38,7 +38,7 @@ EXPOSE 8081
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=5 CMD ["/usr/local/bin/mc-worker", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/mc-worker"]
 
-FROM alpine:3.21 AS transcoder
+FROM alpine:3.25 AS transcoder
 RUN apk add --no-cache ffmpeg ca-certificates \
     && adduser -D -u 10001 transcoder \
     && mkdir -p /renditions \
