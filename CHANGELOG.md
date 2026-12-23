@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-23
+
+### Changed
+
+- Updated dependencies: sqlx 0.9, argon2 0.6, rand 0.10, md-5 0.11, NATS 2.15, Alpine 3.25 with ffmpeg 9.1, Node.js 26, Vite 8 with @vitejs/plugin-react 6, TypeScript 7, Tailwind CSS 4 and lucide-react 1.96.
+
+### Fixed
+
+- Workers and transcoders keep reporting as online after NATS restarts.
+
 ## [0.1.1] - 2026-12-23
 
 ### Changed
@@ -32,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local and S3 storage with encrypted credentials.
 - Docker images for `linux/amd64` on `ghcr.io/imtrim/mymu-*`.
 
-[unreleased]: https://github.com/imtrim/mymu/compare/v0.1.1...HEAD
+[unreleased]: https://github.com/imtrim/mymu/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/imtrim/mymu/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/imtrim/mymu/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/imtrim/mymu/releases/tag/v0.1.0
