@@ -1,6 +1,6 @@
 use mc_core::Result;
 use serde::Serialize;
-use sqlx::PgPool;
+use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
 
 use super::catalog::{TrackSummary, TRACK_COLUMNS};
@@ -64,7 +64,7 @@ pub async fn list_with_counts(pool: &PgPool, visible: &[Uuid]) -> Result<Vec<Pla
          ORDER BY lower(p.name)"
     );
 
-    sqlx::query_as::<_, PlaylistRecord>(&query)
+    sqlx::query_as::<_, PlaylistRecord>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .fetch_all(pool)
         .await
@@ -83,7 +83,7 @@ pub async fn get(
          WHERE p.id = $2"
     );
 
-    let Some(playlist) = sqlx::query_as::<_, PlaylistRecord>(&query)
+    let Some(playlist) = sqlx::query_as::<_, PlaylistRecord>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .bind(playlist_id)
         .fetch_optional(pool)
@@ -108,7 +108,7 @@ pub async fn get(
            AND mf.scan_state = 'indexed'
          ORDER BY pe.entry_index"
     );
-    let rows = sqlx::query_as::<_, PlaylistTrackRow>(&query)
+    let rows = sqlx::query_as::<_, PlaylistTrackRow>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .bind(playlist_id)
         .fetch_all(pool)

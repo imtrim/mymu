@@ -1,6 +1,6 @@
 use mc_core::Result;
 use serde::Serialize;
-use sqlx::PgPool;
+use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
 
 use super::catalog::{TrackSummary, TRACK_COLUMNS};
@@ -49,7 +49,7 @@ pub async fn recent(
          LIMIT $3"
     );
 
-    sqlx::query_as::<_, PlayHistoryEntry>(&query)
+    sqlx::query_as::<_, PlayHistoryEntry>(AssertSqlSafe(query.as_str()))
         .bind(user_id)
         .bind(visible)
         .bind(limit)
@@ -80,7 +80,7 @@ pub async fn now_playing(
          LIMIT $3"
     );
 
-    sqlx::query_as::<_, PlayHistoryEntry>(&query)
+    sqlx::query_as::<_, PlayHistoryEntry>(AssertSqlSafe(query.as_str()))
         .bind(i32::try_from(minutes).unwrap_or(i32::MAX))
         .bind(visible)
         .bind(limit)

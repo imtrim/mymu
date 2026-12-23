@@ -1,6 +1,6 @@
 use mc_core::Result;
 use serde::Serialize;
-use sqlx::PgPool;
+use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
 
 use super::db_error;
@@ -267,7 +267,7 @@ pub async fn list_albums_page(
          LIMIT $4 OFFSET $5"
     );
 
-    sqlx::query_as::<_, AlbumSummary>(&query)
+    sqlx::query_as::<_, AlbumSummary>(AssertSqlSafe(query.as_str()))
         .bind(artist_id)
         .bind(visible)
         .bind(library_id)
@@ -348,7 +348,7 @@ pub async fn list_tracks_page(
          LIMIT $7 OFFSET $8"
     );
 
-    sqlx::query_as::<_, TrackSummary>(&query)
+    sqlx::query_as::<_, TrackSummary>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .bind(filters.library_id)
         .bind(filters.genre_id)
@@ -509,7 +509,7 @@ pub async fn get_album(
          ORDER BY t.disc_no, t.track_no, lower(t.title)"
     );
 
-    let tracks = sqlx::query_as::<_, TrackSummary>(&query)
+    let tracks = sqlx::query_as::<_, TrackSummary>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .bind(album_id)
         .fetch_all(pool)
@@ -558,7 +558,7 @@ pub async fn get_track(
          WHERE t.id = $2 AND {VISIBLE_TRACK}"
     );
 
-    sqlx::query_as::<_, TrackDetail>(&query)
+    sqlx::query_as::<_, TrackDetail>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .bind(track_id)
         .fetch_optional(pool)
@@ -586,7 +586,7 @@ pub async fn get_tracks_by_ids(
          ORDER BY q.ord"
     );
 
-    sqlx::query_as::<_, TrackSummary>(&query)
+    sqlx::query_as::<_, TrackSummary>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .bind(ids)
         .fetch_all(pool)
@@ -614,7 +614,7 @@ pub async fn get_track_details_by_ids(
          ORDER BY q.ord"
     );
 
-    sqlx::query_as::<_, TrackDetail>(&query)
+    sqlx::query_as::<_, TrackDetail>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .bind(ids)
         .fetch_all(pool)
@@ -638,7 +638,7 @@ pub async fn random_tracks(
          LIMIT $2"
     );
 
-    sqlx::query_as::<_, TrackSummary>(&query)
+    sqlx::query_as::<_, TrackSummary>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .bind(limit)
         .fetch_all(pool)
@@ -827,10 +827,12 @@ pub async fn search_filtered(
     );
     let wanted = |kind: bool| kind || !filters.only.any();
     let artists = if wanted(filters.only.artists) {
-        bind_filters!(sqlx::query_as::<_, ArtistSummary>(&artist_query))
-            .fetch_all(pool)
-            .await
-            .map_err(|error| db_error("search artists", error))?
+        bind_filters!(sqlx::query_as::<_, ArtistSummary>(AssertSqlSafe(
+            artist_query.as_str()
+        )))
+        .fetch_all(pool)
+        .await
+        .map_err(|error| db_error("search artists", error))?
     } else {
         Vec::new()
     };
@@ -864,10 +866,12 @@ pub async fn search_filtered(
         matching_track("t.album_id = sal.id")
     );
     let albums = if wanted(filters.only.albums) {
-        bind_filters!(sqlx::query_as::<_, AlbumSummary>(&album_query))
-            .fetch_all(pool)
-            .await
-            .map_err(|error| db_error("search albums", error))?
+        bind_filters!(sqlx::query_as::<_, AlbumSummary>(AssertSqlSafe(
+            album_query.as_str()
+        )))
+        .fetch_all(pool)
+        .await
+        .map_err(|error| db_error("search albums", error))?
     } else {
         Vec::new()
     };
@@ -887,10 +891,12 @@ pub async fn search_filtered(
          LIMIT $3"
     );
     let tracks = if wanted(filters.only.tracks) {
-        bind_filters!(sqlx::query_as::<_, TrackSummary>(&track_query))
-            .fetch_all(pool)
-            .await
-            .map_err(|error| db_error("search tracks", error))?
+        bind_filters!(sqlx::query_as::<_, TrackSummary>(AssertSqlSafe(
+            track_query.as_str()
+        )))
+        .fetch_all(pool)
+        .await
+        .map_err(|error| db_error("search tracks", error))?
     } else {
         Vec::new()
     };
@@ -1006,7 +1012,7 @@ pub async fn starred_tracks(
          ORDER BY an.starred_at DESC"
     );
 
-    sqlx::query_as::<_, TrackSummary>(&query)
+    sqlx::query_as::<_, TrackSummary>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .bind(user_id)
         .fetch_all(pool)
@@ -1053,7 +1059,7 @@ pub async fn starred_albums(
          ORDER BY an.starred_at DESC"
         .to_string();
 
-    sqlx::query_as::<_, AlbumSummary>(&query)
+    sqlx::query_as::<_, AlbumSummary>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .bind(user_id)
         .fetch_all(pool)
@@ -1099,7 +1105,7 @@ pub async fn starred_artists(
          ORDER BY an.starred_at DESC"
         .to_string();
 
-    sqlx::query_as::<_, ArtistSummary>(&query)
+    sqlx::query_as::<_, ArtistSummary>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .bind(user_id)
         .fetch_all(pool)
@@ -1126,7 +1132,7 @@ pub async fn list_artist_tracks_page(
          LIMIT $3 OFFSET $4"
     );
 
-    sqlx::query_as::<_, TrackSummary>(&query)
+    sqlx::query_as::<_, TrackSummary>(AssertSqlSafe(query.as_str()))
         .bind(visible)
         .bind(artist_id)
         .bind(limit)

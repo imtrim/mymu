@@ -1,6 +1,6 @@
 use mc_core::Result;
 use serde::Serialize;
-use sqlx::{Executor, PgPool, Postgres};
+use sqlx::{AssertSqlSafe, Executor, PgPool, Postgres};
 use uuid::Uuid;
 
 use super::{db_error, db_error_unique};
@@ -36,7 +36,7 @@ where
          ORDER BY r.position DESC, lower(r.name)"
     );
 
-    sqlx::query_as::<_, RoleRecord>(&query)
+    sqlx::query_as::<_, RoleRecord>(AssertSqlSafe(query.as_str()))
         .fetch_all(executor)
         .await
         .map_err(|error| db_error("list roles", error))
@@ -45,7 +45,7 @@ where
 pub async fn get(pool: &PgPool, id: Uuid) -> Result<Option<RoleRecord>> {
     let query = format!("SELECT {ROLE_COLUMNS} FROM roles r WHERE r.id = $1");
 
-    sqlx::query_as::<_, RoleRecord>(&query)
+    sqlx::query_as::<_, RoleRecord>(AssertSqlSafe(query.as_str()))
         .bind(id)
         .fetch_optional(pool)
         .await
@@ -55,7 +55,7 @@ pub async fn get(pool: &PgPool, id: Uuid) -> Result<Option<RoleRecord>> {
 pub async fn everyone(pool: &PgPool) -> Result<Option<RoleRecord>> {
     let query = format!("SELECT {ROLE_COLUMNS} FROM roles r WHERE r.is_everyone");
 
-    sqlx::query_as::<_, RoleRecord>(&query)
+    sqlx::query_as::<_, RoleRecord>(AssertSqlSafe(query.as_str()))
         .fetch_optional(pool)
         .await
         .map_err(|error| db_error("load everyone role", error))
@@ -212,7 +212,7 @@ pub async fn for_user(pool: &PgPool, user_id: Uuid) -> Result<Vec<RoleRecord>> {
          ORDER BY r.position DESC, lower(r.name)"
     );
 
-    sqlx::query_as::<_, RoleRecord>(&query)
+    sqlx::query_as::<_, RoleRecord>(AssertSqlSafe(query.as_str()))
         .bind(user_id)
         .fetch_all(pool)
         .await
