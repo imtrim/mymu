@@ -1827,7 +1827,7 @@ dependencies = [
  "mc-runtime",
  "mc-storage",
  "mc-telemetry",
- "md-5 0.10.6",
+ "md-5 0.11.0",
  "metrics",
  "rand 0.8.8",
  "reqwest 0.12.28",
