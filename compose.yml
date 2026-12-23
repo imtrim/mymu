@@ -29,7 +29,7 @@ services:
       retries: 12
 
   mc-api:
-    image: mymu/api:local
+    image: ghcr.io/imtrim/mymu-api:${MYMU_VERSION:-latest}
     build:
       context: .
       target: api
@@ -71,7 +71,7 @@ services:
       start_period: 15s
 
   mc-worker:
-    image: mymu/worker:local
+    image: ghcr.io/imtrim/mymu-worker:${MYMU_VERSION:-latest}
     build:
       context: .
       target: worker
@@ -105,7 +105,7 @@ services:
       start_period: 15s
 
   mc-transcoder:
-    image: mymu/transcoder:local
+    image: ghcr.io/imtrim/mymu-transcoder:${MYMU_VERSION:-latest}
     build:
       context: .
       target: transcoder
@@ -138,7 +138,7 @@ services:
       start_period: 10s
 
   nginx:
-    image: mymu/web:local
+    image: ghcr.io/imtrim/mymu-web:${MYMU_VERSION:-latest}
     build:
       context: web
     restart: unless-stopped
