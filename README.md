@@ -44,7 +44,7 @@ Repository settings:
 | Name | Where | Purpose |
 | --- | --- | --- |
 | `MC_ADMIN_PASSWORD` | Secrets | password of the `admin` user, required |
-| `MC_DOMAIN` | Variables | domain, `mymu.imtrim.dev` by default |
+| `MC_DOMAIN` | Variables | domain of the server, for example `music.example.com` |
 | `MC_EMAIL` | Variables | email for Let's Encrypt, optional |
 | `MC_TRANSCODE_MODE` | Variables | `on_demand` or `on_upload` |
 | `MYMU_DIR` | Variables | state directory on the server |
