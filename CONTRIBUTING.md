@@ -6,7 +6,7 @@ Please note we have a [code of conduct](CODE_OF_CONDUCT.md); please follow it in
 
 ## Development
 
-- Rust 1.100 (the version CI and the Dockerfile use), Node.js 22 and Docker with Compose v2.
+- Rust 1.100 (the version CI and the Dockerfile use), Node.js 26 and Docker with Compose v2.
 - `docker compose up -d --build` runs the whole stack from source; `cd web && npm run dev` serves the web app with hot reload against it.
 - The code layout and the architecture rules are in [AGENTS.md](AGENTS.md). They apply to people too.
 
