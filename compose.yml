@@ -164,7 +164,7 @@ services:
       start_period: 5s
 
   certbot:
-    image: certbot/certbot:v5.10.0
+    image: certbot/certbot:v5.12.1
     profiles: ["tls"]
     restart: unless-stopped
     volumes:
