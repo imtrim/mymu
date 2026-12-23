@@ -1,6 +1,5 @@
-use argon2::password_hash::{
-    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
-};
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::Argon2;
 use mc_core::{CoreError, Result};
 use md5::{Digest, Md5};
@@ -9,12 +8,10 @@ use rand::RngCore;
 pub const SESSION_COOKIE: &str = "mc_session";
 
 pub fn hash_password(password: &str) -> Result<String> {
-    let salt = SaltString::generate(&mut OsRng);
-
-    Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
-        .map(|hash| hash.to_string())
-        .map_err(|error| CoreError::Internal(format!("password hash: {error}")))
+    let hash: PasswordHash = Argon2::default()
+        .hash_password(password.as_bytes())
+        .map_err(|error| CoreError::Internal(format!("password hash: {error}")))?;
+    Ok(hash.to_string())
 }
 
 pub fn verify_password(hash: &str, password: &str) -> Result<bool> {
