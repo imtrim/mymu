@@ -628,7 +628,7 @@ impl Drop for ScanLock {
     }
 }
 
-async fn unlock(connection: &mut PgConnection, query: &str, key: i64) -> bool {
+async fn unlock(connection: &mut PgConnection, query: &'static str, key: i64) -> bool {
     sqlx::query_scalar::<_, bool>(query)
         .bind(key)
         .fetch_one(connection)
