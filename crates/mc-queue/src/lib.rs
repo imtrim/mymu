@@ -33,12 +33,9 @@ pub enum Job {
         track_id: Uuid,
         preset: String,
     },
-    /// Looks up a photo for one artist, or for every artist that has none
-    /// and was never looked up.
     ArtistPhotos {
         artist_id: Option<Uuid>,
     },
-    /// Makes small previews for every artwork that has none yet.
     Thumbnails,
 }
 

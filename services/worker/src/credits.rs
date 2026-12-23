@@ -9,8 +9,6 @@ const KEEP_WHOLE: [&str; 6] = [
     "blood, sweat & tears",
 ];
 
-/// Splits a credit like "Ken Carson, Young Thug" or "A feat. B" into
-/// separate names, keeping well-known names that contain a comma whole.
 pub fn split(credit: &str) -> Vec<String> {
     let credit = credit.trim();
     if credit.is_empty() {
@@ -82,8 +80,6 @@ fn split_commas(text: &str) -> Vec<String> {
     names
 }
 
-/// The artist an album should be filed under when the file has no album
-/// artist tag: the first credited name.
 pub fn primary(credit: &str) -> String {
     split(credit)
         .into_iter()

@@ -14,21 +14,14 @@ pub struct TagChanges {
     pub genres: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lookup: bool,
-    /// Tags to remove from the file before anything else is written, by
-    /// the names in [`CLEARABLE_TAGS`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clear: Vec<String>,
-    /// Credited people by role from [`CREDIT_ROLES`]; the roles named here
-    /// replace what the file has, and a role with no names is removed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credits: Option<BTreeMap<String, Vec<String>>>,
 }
 
-/// Roles kept besides the performers, each stored in its own tag.
 pub const CREDIT_ROLES: [&str; 5] = ["producer", "mixer", "engineer", "arranger", "remixer"];
 
-/// Tags an upload may ask to wipe so the lookup fills them afresh. Title
-/// and artist stay: the lookup needs them to find the track.
 pub const CLEARABLE_TAGS: [&str; 7] = [
     "genre",
     "album",

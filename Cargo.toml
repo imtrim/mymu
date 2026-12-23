@@ -46,8 +46,6 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 
-# Tests only need line numbers in backtraces; full debug info for every
-# dependency made test builds slow and memory hungry on the small runner.
 [profile.dev]
 debug = "line-tables-only"
 

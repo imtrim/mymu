@@ -23,7 +23,6 @@ pub struct MusicBrainz {
     genres: Mutex<std::collections::HashMap<String, Vec<String>>>,
 }
 
-/// What the file already says about itself; only empty fields get filled.
 #[derive(Clone, Debug, Default)]
 pub struct Known {
     pub title: String,
@@ -39,14 +38,10 @@ pub struct Known {
     pub library_albums: Vec<String>,
 }
 
-/// Which release a track should end up in when it appears on several.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Choice {
-    /// The most recently released album or EP that has the track, even if
-    /// the file already names an older one.
     #[default]
     Latest,
-    /// Only fill empty fields, preferring albums already in the library.
     Keep,
 }
 
@@ -211,7 +206,6 @@ impl MusicBrainz {
         Ok(choose(&found.recordings, known, &artist, choice))
     }
 
-    /// The artist with exactly this name and the Wikidata item it links to.
     pub async fn artist_links(&self, name: &str) -> Result<Option<ArtistLinks>> {
         let query = format!("artist:\"{}\"", escape(name));
         let url = format!("{}/ws/2/artist", self.api);
@@ -283,8 +277,6 @@ impl MusicBrainz {
         None
     }
 
-    /// Looks the track up and returns the tags to write: the empty ones,
-    /// or with `Choice::Latest` also an older album the track appears on.
     pub async fn fill(&self, known: &Known, choice: Choice) -> Result<Option<Filled>> {
         if !needs_lookup(known, choice) {
             return Ok(None);
@@ -327,7 +319,6 @@ impl MusicBrainz {
         Ok(Some(Filled { changes, artwork }))
     }
 
-    /// Producers, mixers and other people credited on the recording.
     pub async fn credits(&self, recording: &str) -> Result<BTreeMap<String, Vec<String>>> {
         let url = format!("{}/ws/2/recording/{recording}", self.api);
         let Some(response) = self
@@ -343,8 +334,6 @@ impl MusicBrainz {
         Ok(pick_credits(&found.relations))
     }
 
-    /// Genres of the release group, or of its first artist when the group
-    /// has none yet; cached because a whole album asks for the same group.
     pub async fn genres(&self, group: &str) -> Result<Vec<String>> {
         if let Some(found) = self.genres.lock().await.get(group) {
             return Ok(found.clone());
@@ -378,13 +367,10 @@ const JUNK_GENRES: [&str; 8] = [
 const GENRE_ACRONYMS: [&str; 6] = ["edm", "idm", "ebm", "r&b", "uk", "us"];
 const MAX_GENRES: usize = 3;
 
-/// True when the file has no genre worth keeping, such as an empty one or
-/// a placeholder like "Music" that some stores write.
 pub fn genres_missing(known: &Known) -> bool {
     known.genres.iter().all(|genre| junk_genre(genre))
 }
 
-/// Empty or a placeholder such as "Music" that stores write instead of a genre.
 pub fn junk_genre(genre: &str) -> bool {
     let genre = normalize(genre);
     genre.is_empty() || JUNK_GENRES.contains(&genre.as_str())
@@ -464,7 +450,6 @@ fn genre_name(name: &str) -> String {
         .join(" ")
 }
 
-/// MusicBrainz relation types kept as credits, by the role they fill.
 fn credit_role(relation: &Relation) -> Option<&'static str> {
     match relation.kind.as_str() {
         "producer"
@@ -519,8 +504,6 @@ fn album_of(known: &Known) -> Option<&str> {
         .filter(|album| !album.is_empty() && *album != UNKNOWN_ALBUM)
 }
 
-/// True when the file names another release of the same recording, so the
-/// track should move to the chosen one.
 fn moves(known: &Known, release: &Release) -> bool {
     album_of(known).is_some_and(|album| {
         let album = normalize(album);
@@ -758,9 +741,6 @@ fn choose(
         .map(|candidate| candidate.release(titles))
 }
 
-/// The album whose first edition came out last, so a deluxe or expanded
-/// reissue wins over the original; EPs only when no album has the track.
-/// Within it the earliest edition, so track numbers follow the original.
 fn latest<'a>(candidates: &'a [Candidate<'a>]) -> Option<&'a Candidate<'a>> {
     let plain: Vec<&Candidate> = candidates
         .iter()

@@ -1,6 +1,3 @@
-//! Artist photos: Deezer first, then the Wikidata image of the artist
-//! MusicBrainz links to. Only the artist name leaves the server.
-
 use std::time::Duration;
 
 use mc_core::{CoreError, Result};
@@ -179,8 +176,6 @@ pub fn worth_looking(name: &str) -> bool {
     !name.is_empty() && !PLACEHOLDERS.contains(&name.as_str())
 }
 
-/// The most followed artist whose name matches exactly and who has a real
-/// picture; Deezer serves a blank placeholder under an empty image id.
 fn pick_deezer(found: &[DeezerArtist], name: &str) -> Option<String> {
     let name = normalize(name);
     found

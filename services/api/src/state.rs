@@ -10,7 +10,6 @@ use mc_queue::Queue;
 use mc_runtime::StorageRegistry;
 
 pub type ArtworkCache = Arc<Mutex<HashMap<(String, u32), (String, Vec<u8>)>>>;
-/// Tracks whose LRCLIB lookup recently found nothing better than what we have.
 pub type LyricsMissCache = Arc<Mutex<HashMap<Uuid, std::time::Instant>>>;
 
 #[derive(Clone)]

@@ -135,7 +135,6 @@ export type UploadRecord = {
 
 export type LyricsResponse = {
   source: "embedded" | "lrclib" | "none";
-  /** `lyrics` is LRC with line timestamps. */
   synced: boolean;
   instrumental: boolean;
   lyrics: string | null;
@@ -334,8 +333,6 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
   return response;
 }
 
-// Pictures used to be cached for a day without revalidation; a new query
-// string moves every client off those stale copies.
 const ARTWORK_VERSION = 2;
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

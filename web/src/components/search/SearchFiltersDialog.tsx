@@ -79,8 +79,6 @@ export function SearchFiltersDialog({
 
   useEffect(() => {
     if (open) setDraft(toDraft(state));
-    // Only take the box's state when the dialog opens, not while editing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const count = countOf(draft);

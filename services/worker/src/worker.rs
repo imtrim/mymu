@@ -235,10 +235,8 @@ async fn queue_artist_photos(state: &WorkerState) {
     }
 }
 
-/// How many artworks one job makes previews for before queueing the rest.
 const THUMBS_PER_JOB: i64 = 20;
 
-/// Lossy WebP quality of the previews: small files that still look clean.
 const THUMB_QUALITY: f32 = 78.0;
 
 pub async fn queue_thumbnails(state: &WorkerState) {
@@ -272,9 +270,6 @@ async fn process_thumbnails(state: &WorkerState) -> Result<()> {
     Ok(())
 }
 
-/// Square lossy WebP previews cut from the middle of the picture, one per
-/// size and never larger than the picture itself: a 96 px one weighs a
-/// couple of kilobytes where the cover can be a megabyte.
 fn make_thumbnails(source: &[u8], sizes: &[i32]) -> Option<Vec<Vec<u8>>> {
     let decoded = image::load_from_memory(source).ok()?;
     let edge = decoded.width().min(decoded.height()).max(1);
@@ -360,7 +355,6 @@ async fn find_artist_photo(
     Ok(set)
 }
 
-/// `last` is set on the final delivery, when a failure will not be retried.
 pub async fn process_job(state: &WorkerState, job: Job, last: bool) -> Result<()> {
     match job {
         Job::Scan => {
@@ -830,9 +824,6 @@ async fn process_writeback(state: &WorkerState, tag_edit_id: Uuid, last: bool) -
 
     match &result {
         Ok(outcome) if outcome.busy && !last => {
-            // MusicBrainz was busy for some tracks: the others are written,
-            // and the queue runs the edit again later; finished tracks need
-            // nothing more, so the retry only looks up the missed ones.
             let note = format!(
                 "MusicBrainz is busy, will retry shortly. {}",
                 outcome.note.as_deref().unwrap_or_default()
@@ -991,8 +982,6 @@ async fn apply_writeback(
     Ok(Writeback { note, busy })
 }
 
-/// Moves a file to where the import template puts it after its tags changed,
-/// keeping its media file record so the track, favourites and playlists stay.
 async fn relocate(
     state: &WorkerState,
     library_id: Uuid,
@@ -1148,8 +1137,6 @@ async fn lookup(
     Ok(filled)
 }
 
-/// MusicBrainz search often misses fresh tracks that the album's other
-/// tracks were found by; the genres are the album's anyway.
 async fn album_genres(
     state: &WorkerState,
     known: &Known,

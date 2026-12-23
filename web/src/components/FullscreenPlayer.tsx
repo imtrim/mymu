@@ -46,9 +46,7 @@ import { qualityLabel, usePlayerUi } from "@/playerUi";
 export type FullscreenPanel = "lyrics" | "queue";
 
 const PANEL_KEY = "mc-fullscreen-panel";
-/** Lines light up slightly before their timestamp, like in Apple Music. */
 const LYRICS_LEAD = 0.25;
-/** Gaps longer than this get the "•••" interlude. */
 const INTERLUDE_MIN = 4;
 const USER_SCROLL_HOLD_MS = 3500;
 const IDLE_MS = 3000;
@@ -69,7 +67,6 @@ function storePanel(panel: FullscreenPanel | null) {
   try {
     localStorage.setItem(PANEL_KEY, panel ?? "none");
   } catch {
-    // Storage may be unavailable (private mode); the choice just won't stick.
   }
 }
 
@@ -217,8 +214,6 @@ export function FullscreenPlayer({
       void document.exitFullscreen().catch(() => undefined);
       return;
     }
-    // The whole document goes fullscreen so edit dialogs (portals on body)
-    // can still open above the player.
     void document.documentElement
       .requestFullscreen()
       .then(() => {
@@ -249,7 +244,6 @@ export function FullscreenPlayer({
       ) {
         return;
       }
-      // `code` keeps the shortcuts working on the Russian layout too.
       if (event.code === "KeyF") {
         event.preventDefault();
         toggleFullscreen();
@@ -265,7 +259,6 @@ export function FullscreenPlayer({
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleFullscreen, togglePanel]);
 
-  // In browser fullscreen, hide the chrome and cursor while nothing moves.
   useEffect(() => {
     if (!isFullscreen) {
       setIdle(false);
@@ -655,8 +648,6 @@ export function FullscreenPlayer({
   );
 }
 
-/* ---------------------------------------------------------------- background */
-
 const DEFAULT_TINT = "#0a0a0a";
 const TINT_SAMPLE = 16;
 const TINT_DIM = 0.5;
@@ -736,10 +727,6 @@ function useChromeTint(color: string) {
 
 type AmbientLayer = { key: number; albumId: string | null };
 
-/**
- * Blurred, slowly drifting copies of the cover. A new cover fades in over the
- * previous one instead of snapping.
- */
 function AmbientBackground({ albumId }: { albumId: string | null }) {
   const [layers, setLayers] = useState<AmbientLayer[]>(() => [{ key: 0, albumId }]);
 
@@ -790,8 +777,6 @@ function AmbientBackground({ albumId }: { albumId: string | null }) {
     </div>
   );
 }
-
-/* -------------------------------------------------------------------- lyrics */
 
 type LyricsState =
   | { status: "loading" }
@@ -850,7 +835,6 @@ function buildItems(lines: LyricLine[], duration: number): LyricItem[] {
   lines.forEach((line, position) => {
     const end = lines[position + 1]?.time ?? Math.max(duration, line.time + 5);
     if (!line.text) {
-      // Blank LRC lines mark instrumental breaks; skip short ones.
       if (end - line.time >= INTERLUDE_MIN && items.length > 0) {
         items.push({ ...line, interlude: true, end });
       }
@@ -877,7 +861,6 @@ function LyricsPanel({
   const state = useLyrics(track?.id ?? null);
   const duration = usePlayer((player) => player.duration);
   const lyrics = state.status === "ready" ? state.data : null;
-  // Stable across renders so the sync loop below doesn't restart.
   const items = useMemo<LyricItem[]>(() => {
     if (!lyrics?.synced || !lyrics.lyrics) {
       return [];
@@ -1015,7 +998,6 @@ function SyncedLyrics({
     firstScroll.current = false;
   }, [scrollToActive]);
 
-  // Manual scrolling pauses auto-follow for a moment and un-blurs the lines.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) {
@@ -1163,8 +1145,6 @@ function LyricsMessage({
     </div>
   );
 }
-
-/* --------------------------------------------------------------------- queue */
 
 function QueuePanel({
   queue,

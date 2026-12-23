@@ -23,7 +23,6 @@ const AUDIO_ACCEPT =
 
 const PARALLEL_UPLOADS = 3;
 
-/** Tags the server may wipe from a file before it looks the track up. */
 const CLEARABLE = [
   { value: "genre", label: "Genre" },
   { value: "album", label: "Album" },

@@ -12,7 +12,6 @@ pub struct TrackCredit {
     pub name: String,
 }
 
-/// Replaces a track's credits with these `(role, name)` pairs, in order.
 pub async fn set_for_track(
     pool: &PgPool,
     track_id: Uuid,
@@ -55,7 +54,6 @@ pub async fn for_track(pool: &PgPool, track_id: Uuid) -> Result<Vec<TrackCredit>
     .map_err(|error| db_error("load track credits", error))
 }
 
-/// Names credited in a role on visible tracks, for search suggestions.
 pub async fn names(
     pool: &PgPool,
     role: &str,
