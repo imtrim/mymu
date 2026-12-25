@@ -12,7 +12,11 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== SHELL && key !== ASSETS).map((key) => caches.delete(key))),
+        Promise.all(
+          keys
+            .filter((key) => key !== SHELL && key !== ASSETS && !key.startsWith("mymu-offline"))
+            .map((key) => caches.delete(key)),
+        ),
       )
       .then(() => self.clients.claim()),
   );

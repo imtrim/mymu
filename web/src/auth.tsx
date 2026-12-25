@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { api, ApiError, onUnauthorized, type User } from "@/api";
+import { claimOffline, releaseOffline } from "@/lib/offlineAudio";
 import { usePlayer } from "@/player";
 import { queryClient } from "@/queries";
 
@@ -63,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (user) {
       localStorage.setItem(USER_CACHE, JSON.stringify(user));
+      claimOffline(user.id);
     }
   }, [user]);
 
@@ -81,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       localStorage.removeItem(USER_CACHE);
       clearSession();
+      await releaseOffline().catch(() => undefined);
     }
   }, [clearSession]);
 

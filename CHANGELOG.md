@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The player preloads the next and previous tracks of the queue in memory, so switching between neighbors starts without a new download.
+- Played tracks are saved on the device and play without a network. The storage limit (2 GB by default, or off) and a button to delete saved tracks are in Profile → Offline; the tracks played longest ago are removed first, and signing out deletes them.
 
 ### Changed
 

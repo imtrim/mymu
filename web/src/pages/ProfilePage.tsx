@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AudioLines,
@@ -6,6 +6,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  HardDrive,
   KeyRound,
   LockKeyhole,
   LogOut,
@@ -34,6 +35,17 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Segmented, SettingsGroup, SettingsRow } from "@/components/ui/settings";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeClient } from "@/lib/device";
+import { formatBytes } from "@/lib/format";
+import {
+  clearOffline,
+  offlineLimit,
+  offlineLimits,
+  offlineSupported,
+  offlineUsage,
+  setOfflineLimit,
+  subscribeOffline,
+} from "@/lib/offlineAudio";
+import { tracksLabel } from "@/lib/plural";
 import { canManageServer } from "@/permissions";
 import { qualityOptions, usePlayerUi } from "@/playerUi";
 import { qk } from "@/queries";
@@ -56,6 +68,12 @@ export function ProfilePage() {
   const loading = subsonicQuery.isPending;
   const quality = usePlayerUi((state) => state.quality);
   const setQuality = usePlayerUi((state) => state.setQuality);
+  const [limit, setLimit] = useState(offlineLimit);
+  const offline = useSyncExternalStore(subscribeOffline, () => {
+    const usage = offlineUsage();
+    return `${usage.count}:${usage.bytes}`;
+  });
+  const [offlineCount, offlineBytes] = offline.split(":").map(Number);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -68,6 +86,26 @@ export function ProfilePage() {
   const [created, setCreated] = useState<CreatedToken | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const changeLimit = (value: number) => {
+    setLimit(value);
+    void setOfflineLimit(value);
+  };
+
+  const clearSaved = async () => {
+    if (
+      !(await confirm({
+        title: "Delete saved tracks?",
+        description: "They download again the next time you play them.",
+        confirmLabel: "Delete",
+        destructive: true,
+      }))
+    ) {
+      return;
+    }
+    await clearOffline();
+    toast("Saved tracks deleted");
+  };
 
   const fail = (caught: unknown, fallback: string) =>
     toast(caught instanceof ApiError ? caught.message : fallback, "error");
@@ -257,6 +295,40 @@ export function ProfilePage() {
           }
         />
       </SettingsGroup>
+
+      {offlineSupported() && (
+        <SettingsGroup
+          title="Offline"
+          footer="Tracks you play are saved on this device and play without a network. When the limit is reached, the tracks played longest ago are removed. Signing out deletes them."
+        >
+          <SettingsRow
+            icon={HardDrive}
+            label="Storage limit"
+            trailing={
+              <select
+                value={limit}
+                onChange={(event) => changeLimit(Number(event.target.value))}
+                className="h-9 rounded-lg bg-foreground/[0.07] px-2 text-sm"
+                aria-label="Offline storage limit"
+              >
+                {offlineLimits.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+          <SettingsRow
+            icon={Trash2}
+            label="Delete saved tracks"
+            value={`${tracksLabel(offlineCount)}, ${formatBytes(offlineBytes)}`}
+            onClick={() => void clearSaved()}
+            disabled={offlineCount === 0}
+            destructive
+          />
+        </SettingsGroup>
+      )}
 
       <SettingsGroup
         title="Subsonic clients"

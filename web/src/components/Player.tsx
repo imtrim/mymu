@@ -32,7 +32,8 @@ import { usePlayer } from "@/player";
 import { qualityLabel, qualityOptions, usePlayerUi } from "@/playerUi";
 import { invalidateLibraryData, useStarred, useToggleStar } from "@/queries";
 import { useToast } from "@/toast";
-import { cachedAudioUrl, keepAudio, prefetchAudio } from "@/lib/audioCache";
+import { cachedAudioUrl, keepAudio, markPlayed, prefetchAudio } from "@/lib/audioCache";
+import { findOffline, isStoredOffline, offlineEnabled } from "@/lib/offlineAudio";
 import { canSetVolume } from "@/lib/device";
 import { cn } from "@/lib/utils";
 import { tracksLabel } from "@/lib/plural";
@@ -152,10 +153,11 @@ export function Player() {
       }
     };
 
-    const start = (ready: boolean) => {
-      setServed(quality === "original" ? null : { trackId, quality, ready });
-      const url = api.streamUrl(trackId, ready ? quality : undefined, version);
-      audio.src = cachedAudioUrl(url) ?? url;
+    let cancelled = false;
+    let offlineUrl: string | null = null;
+
+    const assign = (source: string) => {
+      audio.src = source;
       audio.load();
       audio.addEventListener("loadedmetadata", onLoaded, { once: true });
       if (wasPlaying) {
@@ -166,6 +168,46 @@ export function Player() {
           setPlaying(false);
         });
       }
+    };
+
+    const start = (ready: boolean) => {
+      setServed(quality === "original" ? null : { trackId, quality, ready });
+      const original = api.streamUrl(trackId, undefined, version);
+      const url = ready ? api.streamUrl(trackId, quality, version) : original;
+      if (quality === "original" || ready) {
+        markPlayed(url);
+      }
+      const memory = cachedAudioUrl(url);
+      if (memory) {
+        assign(memory);
+        return;
+      }
+      const candidates = quality === "original" ? [original] : [api.streamUrl(trackId, quality, version), original];
+      if (!candidates.some(isStoredOffline)) {
+        assign(url);
+        return;
+      }
+      void findOffline(candidates).then(
+        (found) => {
+          if (cancelled) {
+            return;
+          }
+          if (!found) {
+            assign(url);
+            return;
+          }
+          offlineUrl = URL.createObjectURL(found.blob);
+          if (quality !== "original") {
+            setServed({ trackId, quality, ready: found.url !== original });
+          }
+          assign(offlineUrl);
+        },
+        () => {
+          if (!cancelled) {
+            assign(url);
+          }
+        },
+      );
     };
 
     if (quality === "original") {
@@ -186,7 +228,12 @@ export function Player() {
     }
 
     return () => {
+      cancelled = true;
       audio.removeEventListener("loadedmetadata", onLoaded);
+      const revoked = offlineUrl;
+      if (revoked) {
+        window.setTimeout(() => URL.revokeObjectURL(revoked), 1000);
+      }
     };
   }, [track?.id, quality, setPlaying, setServed]);
 
@@ -194,11 +241,22 @@ export function Player() {
     const items = track ? neighbors : [];
     const keep = [track, ...items].flatMap((item) => (item ? streamUrls(item, quality) : []));
     keepAudio(keep, audioRef.current?.getAttribute("src") ?? null);
-    if (items.length === 0) {
+    const current =
+      track && (quality === "original" || readyRenditions.has(`${track.id}:${quality}`))
+        ? api.streamUrl(track.id, quality === "original" ? undefined : quality, track.file_etag)
+        : null;
+    const saveCurrent = current !== null && offlineEnabled() && !isStoredOffline(current);
+    if (items.length === 0 && !saveCurrent) {
       return;
     }
     const timer = window.setTimeout(() => {
+      if (saveCurrent && current && track) {
+        prefetchAudio(current, quality === "original" ? track.size : undefined);
+      }
       for (const item of items) {
+        if (streamUrls(item, quality).some(isStoredOffline)) {
+          continue;
+        }
         if (quality === "original") {
           prefetchAudio(api.streamUrl(item.id, undefined, item.file_etag), item.size);
           continue;
